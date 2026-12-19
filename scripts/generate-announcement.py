@@ -12,7 +12,6 @@ from pathlib import Path
 def render_html(version: str, repo: str, b64_png: str) -> str:
     clean_ver = version.lstrip("v")
     display_ver = f"v{clean_ver}"
-    raw_install_url = f"https://raw.githubusercontent.com/{repo}/main/install.sh"
     repo_url = f"github.com/{repo}"
 
     return f"""<!doctype html>
@@ -116,11 +115,11 @@ def render_html(version: str, repo: str, b64_png: str) -> str:
   .feats li:first-child{{color:var(--cyan); font-weight:600}}
   .feats li:first-child::before{{background:var(--cyan); box-shadow:0 0 9px var(--cyan)}}
 
-  .cmd{{display:inline-flex; align-items:flex-start; gap:10px; font:500 11.5px/1.45 var(--mono);
-    background:var(--cmd-bg); border:1px solid var(--hair); border-radius:10px; padding:11px 14px; max-width:100%}}
-  .cmd .dot{{width:8px;height:8px;border-radius:50%;flex:0 0 auto;margin-top:4px;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}}
+  .cmd{{display:inline-flex; align-items:center; gap:10px; font:500 12px/1.35 var(--mono);
+    background:var(--cmd-bg); border:1px solid var(--hair); border-radius:10px; padding:12px 14px; max-width:100%}}
+  .cmd .dot{{width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}}
   .cmd .os{{color:var(--muted); flex:0 0 auto}}
-  .cmd code{{font:inherit; min-width:0; word-break:break-word; overflow-wrap:anywhere}}
+  .cmd code{{font:inherit; min-width:0}}
   .cmd b{{color:var(--cyan); font-weight:600}}
 
   /* Right: focal illustration stage — live menu bar icons + real SwiftUI popover */
@@ -202,14 +201,14 @@ def render_html(version: str, repo: str, b64_png: str) -> str:
       <h1>Every coding agent quota, <em>one glance away.</em></h1>
       <p class="lede"><b>codeagents-quota-monitor</b> reads live <b>5h rolling &amp; weekly limits</b> straight from your local Antigravity, Codex, and Claude CLIs — zero cloud relays, zero API keys, and an instant <b>&le;10%</b> menu bar alert.</p>
       <ul class="feats">
-        <li>Signed Universal .dmg &amp; MIT code</li>
+        <li>Ready-to-run .app &amp; MIT code</li>
         <li>Single Icon or Per-Agent bars</li>
         <li>Instant &le;10% red taskbar alert</li>
         <li>Hover rollover quick-summary</li>
         <li>100% local CLI &amp; JSON-RPC</li>
         <li>Resilient if CLIs are missing</li>
       </ul>
-      <div class="cmd"><span class="dot"></span><span class="os">macOS&nbsp;·</span><code>curl -fsSL <b>{raw_install_url}</b> | sh</code></div>
+      <div class="cmd"><span class="dot"></span><span class="os">macOS 14+&nbsp;·</span><code>Prebuilt <b>.app</b> (.dmg / .zip) &amp; full <b>Swift 6</b> source</code></div>
     </div>
 
     <div class="stage">
@@ -265,9 +264,9 @@ def render_html(version: str, repo: str, b64_png: str) -> str:
   </main>
 
   <footer>
-    <span>Universal macOS (Apple Silicon &amp; Intel) · Signed &amp; Notarized · MIT License</span>
+    <span>Universal macOS .app (Apple Silicon &amp; Intel) · Open Source · MIT</span>
     <span class="grow"></span>
-    <span>Download &amp; source · <u>{repo_url}</u></span>
+    <span>Releases &amp; source · <u>{repo_url}</u></span>
   </footer>
 </div>
 

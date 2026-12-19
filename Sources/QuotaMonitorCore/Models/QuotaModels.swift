@@ -1,0 +1,477 @@
+import Foundation
+
+/// Supported local coding agent providers.
+public enum AgentKind: String, CaseIterable, Codable, Sendable, Identifiable {
+    case antigravity
+    case codex
+    case claude
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .antigravity: return "Antigravity"
+        case .codex: return "Codex"
+        case .claude: return "Claude Code"
+        }
+    }
+
+    /// Single-character monogram rendered beside each agent's dual bars in the menu bar.
+    public var menuBarMonogram: String {
+        switch self {
+        case .antigravity: return "A"
+        case .codex: return "C"
+        case .claude: return "L"
+        }
+    }
+
+    /// Compact 3-character code used in the menu bar critical alert pill.
+    public var shortCode: String {
+        switch self {
+        case .antigravity: return "AGY"
+        case .codex: return "CDX"
+        case .claude: return "CLD"
+        }
+    }
+
+    public var cliName: String {
+        switch self {
+        case .antigravity: return "agy"
+        case .codex: return "codex"
+        case .claude: return "claude"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .antigravity: return "sparkles"
+        case .codex: return "terminal.fill"
+        case .claude: return "brain.head.profile"
+        }
+    }
+}
+
+/// Time horizon of a quota bucket so the UI and menu bar clearly distinguish
+/// short-term (5-hour / daily rolling) limits from weekly limits.
+public enum QuotaWindowKind: String, Codable, Sendable, Hashable, CaseIterable {
+    case shortTerm // 5h rolling / daily quota
+    case weekly    // 7-day weekly quota
+    case other
+
+    public var shortBadge: String {
+        switch self {
+        case .shortTerm: return "5h"
+        case .weekly: return "7d"
+        case .other: return "Quota"
+        }
+    }
+
+    public var displayLabel: String {
+        switch self {
+        case .shortTerm: return "5h / Daily"
+        case .weekly: return "Weekly"
+        case .other: return "Usage"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .shortTerm: return "clock.fill"
+        case .weekly: return "calendar"
+        case .other: return "gauge.with.dots.needle.bottom.50percent"
+        }
+    }
+
+    /// Canonical sort order: short-term (5h/daily) before weekly.
+    public var sortRank: Int {
+        switch self {
+        case .shortTerm: return 0
+        case .weekly: return 1
+        case .other: return 2
+        }
+    }
+}
+
+/// Health severity derived from remaining quota fraction.
+public enum QuotaSeverity: Int, Comparable, Codable, Sendable {
+    case healthy = 0   // > 25% remaining
+    case warning = 1   // > 10% and <= 25% remaining
+    case critical = 2  // <= 10% remaining (triggers taskbar icon alert)
+
+    public static func < (lhs: QuotaSeverity, rhs: QuotaSeverity) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    public static func from(
+        remainingFraction: Double,
+        criticalThreshold: Double = 0.10,
+        warningThreshold: Double = 0.25
+    ) -> QuotaSeverity {
+        let clamped = min(max(remainingFraction, 0), 1)
+        if clamped <= criticalThreshold + 1e-9 {
+            return .critical
+        } else if clamped <= warningThreshold + 1e-9 {
+            return .warning
+        } else {
+            return .healthy
+        }
+    }
+}
+
+/// Metadata identifying the local account and subscription / plan tier.
+public struct AccountInfo: Codable, Sendable, Equatable {
+    public let email: String?
+    public let accountType: String       // e.g. "Google OAuth", "ChatGPT", "OpenAI API Key", "Claude OAuth"
+    public let planBadge: String?        // e.g. "Google AI", "Enterprise", "Plus", "Pro", "Team"
+    public let detailNote: String?       // e.g. "GPT-6-Luna (reasoning high)"
+
+    public init(
+        email: String? = nil,
+        accountType: String,
+        planBadge: String? = nil,
+        detailNote: String? = nil
+    ) {
+        self.email = email
+        self.accountType = accountType
+        self.planBadge = planBadge
+        self.detailNote = detailNote
+    }
+}
+
+/// A single metered quota bucket (e.g., Gemini Models 5h Limit or Codex Weekly Limit).
+public struct QuotaBucket: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let title: String
+    public let windowKind: QuotaWindowKind
+    public let windowDurationMinutes: Int?
+    public let remainingFraction: Double   // 0.0 ... 1.0 (remaining capacity, NOT used %)
+    public let resetAt: Date?
+    public let statusText: String?
+
+    public init(
+        id: String,
+        title: String,
+        windowKind: QuotaWindowKind,
+        windowDurationMinutes: Int? = nil,
+        remainingFraction: Double,
+        resetAt: Date? = nil,
+        statusText: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.windowKind = windowKind
+        self.windowDurationMinutes = windowDurationMinutes
+        self.remainingFraction = min(max(remainingFraction, 0.0), 1.0)
+        self.resetAt = resetAt
+        self.statusText = statusText
+    }
+
+    public var remainingPercent: Double {
+        remainingFraction * 100.0
+    }
+
+    public func severity(criticalThreshold: Double = 0.10) -> QuotaSeverity {
+        QuotaSeverity.from(remainingFraction: remainingFraction, criticalThreshold: criticalThreshold)
+    }
+}
+
+/// A model group inside an agent (e.g., Antigravity's "Gemini Models" and "Claude and GPT models").
+public struct QuotaGroup: Codable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let subtitle: String?
+    public let buckets: [QuotaBucket]
+
+    public init(
+        id: String,
+        name: String,
+        subtitle: String? = nil,
+        buckets: [QuotaBucket]
+    ) {
+        self.id = id
+        self.name = name
+        self.subtitle = subtitle
+        self.buckets = buckets
+    }
+}
+
+/// High-level availability status for a local agent.
+public enum AgentStatus: Codable, Sendable, Equatable {
+    case active
+    case inactive(reason: String)
+    case notInstalled
+    case error(message: String)
+
+    public var isActive: Bool {
+        if case .active = self { return true }
+        return false
+    }
+}
+
+/// Complete point-in-time snapshot for one coding agent.
+public struct AgentQuotaSnapshot: Codable, Sendable, Equatable, Identifiable {
+    public let agent: AgentKind
+    public let status: AgentStatus
+    public let account: AccountInfo?
+    public let groups: [QuotaGroup]
+    public let bonusBadge: String?       // e.g. "1 free reset credit"
+    public let fetchedAt: Date
+
+    public var id: AgentKind { agent }
+
+    public init(
+        agent: AgentKind,
+        status: AgentStatus,
+        account: AccountInfo? = nil,
+        groups: [QuotaGroup] = [],
+        bonusBadge: String? = nil,
+        fetchedAt: Date = Date()
+    ) {
+        self.agent = agent
+        self.status = status
+        self.account = account
+        self.groups = groups
+        self.bonusBadge = bonusBadge
+        self.fetchedAt = fetchedAt
+    }
+
+    public var allBuckets: [QuotaBucket] {
+        groups.flatMap(\.buckets)
+    }
+
+    public func lowestRemaining(for window: QuotaWindowKind) -> Double? {
+        guard status.isActive else { return nil }
+        return allBuckets
+            .filter { $0.windowKind == window }
+            .map(\.remainingFraction)
+            .min()
+    }
+
+    public func highestSeverity(criticalThreshold: Double = 0.10) -> QuotaSeverity {
+        guard status.isActive else { return .healthy }
+        return allBuckets
+            .map { $0.severity(criticalThreshold: criticalThreshold) }
+            .max() ?? .healthy
+    }
+}
+
+/// Per-agent summary rendered in the macOS menu bar (both All Agents and Single Icon modes).
+public struct AgentMenuBarStat: Sendable, Equatable, Identifiable {
+    public let agent: AgentKind
+    public let isActive: Bool
+    public let shortTermFraction: Double?   // Lowest remaining 5h / Daily across this agent's model groups
+    public let weeklyFraction: Double?      // Lowest remaining Weekly (7d) across this agent's model groups
+    public let shortTermSeverity: QuotaSeverity
+    public let weeklySeverity: QuotaSeverity
+
+    public var id: AgentKind { agent }
+
+    public var overallSeverity: QuotaSeverity {
+        isActive ? max(shortTermSeverity, weeklySeverity) : .healthy
+    }
+
+    public init(
+        agent: AgentKind,
+        isActive: Bool = true,
+        shortTermFraction: Double?,
+        weeklyFraction: Double?,
+        shortTermSeverity: QuotaSeverity,
+        weeklySeverity: QuotaSeverity
+    ) {
+        self.agent = agent
+        self.isActive = isActive
+        self.shortTermFraction = shortTermFraction
+        self.weeklyFraction = weeklyFraction
+        self.shortTermSeverity = shortTermSeverity
+        self.weeklySeverity = weeklySeverity
+    }
+}
+
+/// Menu bar icon layout mode selectable by the user in Preferences.
+public enum MenuBarDisplayStyle: String, CaseIterable, Codable, Sendable, Identifiable {
+    case singleIcon = "Single Icon"
+    case allAgents = "Per-Agent"
+
+    public var id: String { rawValue }
+
+    public var descriptionText: String {
+        switch self {
+        case .singleIcon:
+            return "One compact icon (left = 5h, right = 7d; one row per active agent)."
+        case .allAgents:
+            return "Dedicated labeled 5h & 7d bars side-by-side for each active agent."
+        }
+    }
+}
+
+/// Describes a specific quota bucket that has triggered a low-quota alert.
+public struct QuotaAlertItem: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let agent: AgentKind
+    public let accountBadge: String
+    public let groupName: String
+    public let bucket: QuotaBucket
+
+    public init(
+        agent: AgentKind,
+        accountBadge: String,
+        groupName: String,
+        bucket: QuotaBucket
+    ) {
+        self.id = "\(agent.rawValue)-\(groupName)-\(bucket.id)"
+        self.agent = agent
+        self.accountBadge = accountBadge
+        self.groupName = groupName
+        self.bucket = bucket
+    }
+}
+
+/// Aggregated state computed across all active agents to drive the menu bar icon and header.
+public struct AggregatedQuotaSummary: Sendable, Equatable {
+    public let overallSeverity: QuotaSeverity
+    public let minShortTermFraction: Double?
+    public let minWeeklyFraction: Double?
+    public let agentStats: [AgentMenuBarStat]
+    public let criticalAlerts: [QuotaAlertItem]
+    public let warningAlerts: [QuotaAlertItem]
+    public let activeAgentCount: Int
+
+    public init(
+        overallSeverity: QuotaSeverity,
+        minShortTermFraction: Double?,
+        minWeeklyFraction: Double?,
+        agentStats: [AgentMenuBarStat] = [],
+        criticalAlerts: [QuotaAlertItem],
+        warningAlerts: [QuotaAlertItem],
+        activeAgentCount: Int
+    ) {
+        self.overallSeverity = overallSeverity
+        self.minShortTermFraction = minShortTermFraction
+        self.minWeeklyFraction = minWeeklyFraction
+        self.agentStats = agentStats
+        self.criticalAlerts = criticalAlerts
+        self.warningAlerts = warningAlerts
+        self.activeAgentCount = activeAgentCount
+    }
+
+    /// Most urgent critical alert (lowest remaining percentage, tie-broken by 5h/daily first).
+    public var primaryCriticalAlert: QuotaAlertItem? {
+        criticalAlerts.min { lhs, rhs in
+            if abs(lhs.bucket.remainingFraction - rhs.bucket.remainingFraction) > 0.0001 {
+                return lhs.bucket.remainingFraction < rhs.bucket.remainingFraction
+            }
+            return lhs.bucket.windowKind.sortRank < rhs.bucket.windowKind.sortRank
+        }
+    }
+
+    public static func compute(
+        from snapshots: [AgentQuotaSnapshot],
+        criticalThreshold: Double = 0.10,
+        warningThreshold: Double = 0.25
+    ) -> AggregatedQuotaSummary {
+        var minShort: Double?
+        var minWeekly: Double?
+        var agentStats: [AgentMenuBarStat] = []
+        var critical: [QuotaAlertItem] = []
+        var warning: [QuotaAlertItem] = []
+        var activeCount = 0
+
+        for snap in snapshots {
+            guard snap.status.isActive else {
+                agentStats.append(
+                    AgentMenuBarStat(
+                        agent: snap.agent,
+                        isActive: false,
+                        shortTermFraction: nil,
+                        weeklyFraction: nil,
+                        shortTermSeverity: .healthy,
+                        weeklySeverity: .healthy
+                    )
+                )
+                continue
+            }
+
+            activeCount += 1
+            let badge = snap.account?.planBadge ?? snap.account?.accountType ?? snap.agent.displayName
+            var agentShort: Double?
+            var agentWeekly: Double?
+
+            for group in snap.groups {
+                for bucket in group.buckets {
+                    switch bucket.windowKind {
+                    case .shortTerm:
+                        minShort = min(minShort ?? 1.0, bucket.remainingFraction)
+                        agentShort = min(agentShort ?? 1.0, bucket.remainingFraction)
+                    case .weekly:
+                        minWeekly = min(minWeekly ?? 1.0, bucket.remainingFraction)
+                        agentWeekly = min(agentWeekly ?? 1.0, bucket.remainingFraction)
+                    case .other:
+                        break
+                    }
+
+                    let sev = QuotaSeverity.from(
+                        remainingFraction: bucket.remainingFraction,
+                        criticalThreshold: criticalThreshold,
+                        warningThreshold: warningThreshold
+                    )
+                    let item = QuotaAlertItem(
+                        agent: snap.agent,
+                        accountBadge: badge,
+                        groupName: group.name,
+                        bucket: bucket
+                    )
+                    if sev == .critical {
+                        critical.append(item)
+                    } else if sev == .warning {
+                        warning.append(item)
+                    }
+                }
+            }
+
+            let shortSev = agentShort.map {
+                QuotaSeverity.from(
+                    remainingFraction: $0,
+                    criticalThreshold: criticalThreshold,
+                    warningThreshold: warningThreshold
+                )
+            } ?? .healthy
+            let weeklySev = agentWeekly.map {
+                QuotaSeverity.from(
+                    remainingFraction: $0,
+                    criticalThreshold: criticalThreshold,
+                    warningThreshold: warningThreshold
+                )
+            } ?? .healthy
+
+            agentStats.append(
+                AgentMenuBarStat(
+                    agent: snap.agent,
+                    isActive: agentShort != nil || agentWeekly != nil,
+                    shortTermFraction: agentShort,
+                    weeklyFraction: agentWeekly,
+                    shortTermSeverity: shortSev,
+                    weeklySeverity: weeklySev
+                )
+            )
+        }
+
+        let overall: QuotaSeverity
+        if !critical.isEmpty {
+            overall = .critical
+        } else if !warning.isEmpty {
+            overall = .warning
+        } else {
+            overall = .healthy
+        }
+
+        return AggregatedQuotaSummary(
+            overallSeverity: overall,
+            minShortTermFraction: minShort,
+            minWeeklyFraction: minWeekly,
+            agentStats: agentStats,
+            criticalAlerts: critical,
+            warningAlerts: warning,
+            activeAgentCount: activeCount
+        )
+    }
+}

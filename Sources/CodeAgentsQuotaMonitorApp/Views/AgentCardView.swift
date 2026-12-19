@@ -1,0 +1,206 @@
+import QuotaMonitorCore
+import SwiftUI
+
+struct AgentCardView: View {
+    let snapshot: AgentQuotaSnapshot
+    let criticalThreshold: Double
+    let now: Date
+
+    private var accentColor: Color {
+        switch snapshot.agent {
+        case .antigravity: return Color(red: 0.26, green: 0.52, blue: 0.96)
+        case .codex: return Color(red: 0.10, green: 0.68, blue: 0.55)
+        case .claude: return Color(red: 0.85, green: 0.47, blue: 0.28)
+        }
+    }
+
+    private var severity: QuotaSeverity {
+        snapshot.highestSeverity(criticalThreshold: criticalThreshold)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            headerView
+
+            switch snapshot.status {
+            case .active:
+                if snapshot.groups.isEmpty {
+                    Text("Signed in · No rolling quota limits reported")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 2)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(snapshot.groups) { group in
+                            groupView(group)
+                        }
+                    }
+                }
+
+                if let bonus = snapshot.bonusBadge {
+                    HStack(spacing: 5) {
+                        Image(systemName: "gift.fill")
+                            .font(.system(size: 9.5))
+                        Text(bonus)
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .foregroundStyle(.green)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.green.opacity(0.12), in: Capsule())
+                }
+
+            case .inactive(let reason):
+                HStack(spacing: 6) {
+                    Image(systemName: "person.crop.circle.badge.xmark")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Text("\(reason) · Run `\(snapshot.agent.cliName) auth login`")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+            case .notInstalled:
+                HStack(spacing: 6) {
+                    Image(systemName: "terminal")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Text("CLI `\(snapshot.agent.cliName)` not found locally")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+
+            case .error(let message):
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                    Text(message)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+            }
+        }
+        .padding(11)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(snapshot.status.isActive ? 0.045 : 0.025))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(
+                    severity == .critical
+                        ? Color.red.opacity(0.45)
+                        : Color.primary.opacity(0.08),
+                    lineWidth: severity == .critical ? 1.2 : 1.0
+                )
+        )
+    }
+
+    private var headerView: some View {
+        HStack(alignment: .top, spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(accentColor.opacity(snapshot.status.isActive ? 0.16 : 0.08))
+                    .frame(width: 28, height: 28)
+                Image(systemName: snapshot.agent.symbolName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(snapshot.status.isActive ? accentColor : .secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(snapshot.agent.displayName)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(snapshot.status.isActive ? .primary : .secondary)
+
+                    Spacer(minLength: 4)
+
+                    if let account = snapshot.account {
+                        accountBadgesView(account)
+                    } else if !snapshot.status.isActive {
+                        badgePill(text: "Inactive", tint: .secondary)
+                    }
+                }
+
+                if let email = snapshot.account?.email, !email.isEmpty {
+                    Text(email)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                if let detail = snapshot.account?.detailNote, !detail.isEmpty {
+                    HStack(spacing: 4) {
+                        Image(systemName: "cpu")
+                            .font(.system(size: 9))
+                        Text(detail)
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func accountBadgesView(_ account: AccountInfo) -> some View {
+        HStack(spacing: 4) {
+            badgePill(text: account.accountType, tint: snapshot.status.isActive ? accentColor : .secondary)
+            if let plan = account.planBadge, !plan.isEmpty {
+                badgePill(
+                    text: plan,
+                    tint: snapshot.status.isActive ? Color(red: 0.48, green: 0.36, blue: 0.88) : .secondary,
+                    filled: snapshot.status.isActive
+                )
+            }
+        }
+    }
+
+    private func badgePill(text: String, tint: Color, filled: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(filled ? .white : tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(
+                filled ? tint.opacity(0.88) : tint.opacity(0.12),
+                in: Capsule()
+            )
+            .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func groupView(_ group: QuotaGroup) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            if snapshot.groups.count > 1 {
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(group.name)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.primary.opacity(0.88))
+                    if let subtitle = group.subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+            }
+
+            VStack(spacing: 5.5) {
+                ForEach(group.buckets) { bucket in
+                    QuotaBucketRowView(
+                        bucket: bucket,
+                        criticalThreshold: criticalThreshold,
+                        now: now
+                    )
+                }
+            }
+        }
+        .padding(.top, snapshot.groups.count > 1 ? 2 : 0)
+    }
+}

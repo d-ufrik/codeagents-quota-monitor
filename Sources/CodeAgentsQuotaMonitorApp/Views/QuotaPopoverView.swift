@@ -1,0 +1,293 @@
+import AppKit
+import QuotaMonitorCore
+import SwiftUI
+
+struct QuotaPopoverView: View {
+    @Bindable var store: QuotaStore
+    var now: Date = Date()
+    @State private var showingSettings = false
+
+    private var summary: AggregatedQuotaSummary {
+        store.summary
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            topHeaderBar
+
+            if summary.overallSeverity == .critical, !summary.criticalAlerts.isEmpty {
+                criticalAlertBanner
+            }
+
+            if showingSettings {
+                SettingsInlineView(store: store) {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        showingSettings = false
+                    }
+                }
+            } else {
+                legendStrip
+
+                if store.visibleSnapshots.isEmpty && store.isRefreshing {
+                    loadingPlaceholder
+                } else if store.visibleSnapshots.isEmpty {
+                    emptyStateCard
+                } else {
+                    VStack(spacing: 9) {
+                        ForEach(store.visibleSnapshots) { snapshot in
+                            AgentCardView(
+                                snapshot: snapshot,
+                                criticalThreshold: store.criticalThresholdFraction,
+                                now: now
+                            )
+                        }
+                    }
+                }
+            }
+
+            footerBar
+        }
+        .padding(14)
+        .frame(width: 382)
+    }
+
+    private var topHeaderBar: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("Agent Quotas")
+                        .font(.system(size: 14.5, weight: .bold))
+                    statusPill
+                }
+                if store.simulationMode != .off {
+                    Text("Previewing \(store.simulationMode.rawValue) alert state")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Spacer()
+
+            Button {
+                Task { await store.refresh() }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(store.isRefreshing ? 360 : 0))
+                    .animation(
+                        store.isRefreshing
+                            ? .linear(duration: 0.9).repeatForever(autoreverses: false)
+                            : .default,
+                        value: store.isRefreshing
+                    )
+                    .frame(width: 24, height: 24)
+                    .background(Color.primary.opacity(0.07), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Refresh quotas now")
+            .disabled(store.isRefreshing)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    showingSettings.toggle()
+                }
+            } label: {
+                Image(systemName: showingSettings ? "xmark" : "slider.horizontal.3")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .background(Color.primary.opacity(0.07), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help("Preferences")
+        }
+    }
+
+    private var statusPill: some View {
+        let (label, color): (String, Color) = switch summary.overallSeverity {
+        case .healthy:
+            ("Healthy", Color(red: 0.16, green: 0.72, blue: 0.42))
+        case .warning:
+            ("Low ≤25%", Color(red: 0.95, green: 0.60, blue: 0.08))
+        case .critical:
+            ("Alert ≤\(store.criticalThresholdPercent)%", Color(red: 0.88, green: 0.18, blue: 0.18))
+        }
+
+        return HStack(spacing: 4) {
+            Circle()
+                .fill(color)
+                .frame(width: 6, height: 6)
+            Text(label)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(color)
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2.5)
+        .background(color.opacity(0.14), in: Capsule())
+    }
+
+    private var criticalAlertBanner: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+                Text("Quota Reaching ≤\(store.criticalThresholdPercent)%")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("Taskbar Alert Active")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.88))
+            }
+
+            ForEach(summary.criticalAlerts) { alert in
+                HStack(spacing: 6) {
+                    Text("\(alert.agent.displayName) (\(alert.accountBadge))")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("·")
+                        .foregroundStyle(.white.opacity(0.7))
+                    Text(alert.bucket.windowKind.displayLabel)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.white.opacity(0.22), in: Capsule())
+                    Spacer()
+                    Text(QuotaFormatting.percentString(alert.bucket.remainingFraction))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(red: 0.84, green: 0.16, blue: 0.18).gradient)
+        )
+    }
+
+    private var legendStrip: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 4) {
+                Image(systemName: QuotaWindowKind.shortTerm.symbolName)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.08, green: 0.58, blue: 0.76))
+                Text("5h / Daily Rolling")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack(spacing: 4) {
+                Image(systemName: QuotaWindowKind.weekly.symbolName)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.44, green: 0.36, blue: 0.86))
+                Text("Weekly Cap")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            Text("Alert ≤\(store.criticalThresholdPercent)%")
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private var loadingPlaceholder: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+            Text("Fetching local agent quotas…")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
+
+    private var emptyStateCard: some View {
+        let installedCount = store.displayedSnapshots.filter {
+            if case .notInstalled = $0.status { return false }
+            return true
+        }.count
+
+        return VStack(spacing: 8) {
+            Image(systemName: installedCount == 0 ? "terminal" : "person.crop.circle.badge.questionmark")
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(.secondary)
+
+            Text(installedCount == 0 ? "No Local Coding Agent CLIs Found" : "No Active Agent Accounts")
+                .font(.system(size: 12.5, weight: .semibold))
+
+            Text(
+                installedCount == 0
+                    ? "Install and sign in to Antigravity (agy), Codex (codex), or Claude Code (claude) — quotas will appear here automatically."
+                    : "Detected \(installedCount) local CLI(s), but none are currently signed in."
+            )
+            .font(.system(size: 10.5))
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+
+            if installedCount > 0 && !store.showInactiveAgents {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        store.showInactiveAgents = true
+                    }
+                } label: {
+                    Text("Show Inactive Agents")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+        .padding(.horizontal, 14)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color.primary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private var footerBar: some View {
+        HStack {
+            Text(QuotaFormatting.updatedAgoString(since: store.lastUpdated, now: now))
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+
+            Spacer()
+
+            Button {
+                NSApplication.shared.terminate(nil)
+            } label: {
+                Text("Quit")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Color.primary.opacity(0.06), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("q")
+        }
+        .padding(.top, 2)
+    }
+}

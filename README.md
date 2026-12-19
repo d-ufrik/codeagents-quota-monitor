@@ -57,23 +57,25 @@ A lightweight, native **macOS SwiftUI menu bar utility** that monitors local cod
 
 ---
 
-## Install & Quick Start
+## Download / Install
 
-### Quick Install (One-Liner)
+### Direct Download (`.app`)
+
+Download the prebuilt **Universal macOS `.app`** (Apple Silicon + Intel, macOS 14+):
+
+- **Direct `.dmg` Installer (drag `.app` to Applications):** [Download `codeagents-quota-monitor.app` (.dmg)](https://github.com/d-ufrik/codeagents-quota-monitor/releases/latest/download/codeagents-quota-monitor-macos-universal.dmg)
+- **Direct `.zip` Archive (extract `.app` directly):** [Download `codeagents-quota-monitor.app` (.zip)](https://github.com/d-ufrik/codeagents-quota-monitor/releases/latest/download/codeagents-quota-monitor-macos-universal.zip)
+- **All Releases & Checksums:** [GitHub Releases](https://github.com/d-ufrik/codeagents-quota-monitor/releases)
+
+Open the `.dmg` (or unzip the `.zip`), move `codeagents-quota-monitor.app` into `/Applications`, and launch it — the quota gauge appears immediately in your macOS menu bar.
+
+### YOLO One-Line Install
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/d-ufrik/codeagents-quota-monitor/main/install.sh | sh
 ```
 
-The installer downloads the latest signed & notarized Universal `.zip` from GitHub Releases (verifying its SHA-256 checksum), installs `codeagents-quota-monitor.app` into `/Applications`, and launches it in your menu bar. If no release binary is published yet — or if you pass `--from-source` — it automatically builds locally from Swift source.
-
-### Manual Download (GitHub Releases)
-
-Prebuilt **Universal (Apple Silicon + Intel)** `.dmg` and `.zip` builds — signed with Apple Developer ID and notarized for macOS Gatekeeper — are published on [**GitHub Releases**](https://github.com/d-ufrik/codeagents-quota-monitor/releases):
-
-1. Download `codeagents-quota-monitor-<version>-macos-universal.dmg` from the latest release.
-2. Open the `.dmg` and drag **codeagents-quota-monitor** into **Applications**.
-3. Launch it — the quota gauge appears immediately in your macOS menu bar.
+The installer downloads the latest Universal `.zip` from GitHub Releases, verifies its SHA-256 checksum, installs `codeagents-quota-monitor.app` into `/Applications`, and launches it in your menu bar (falling back to a local Swift build if `--from-source` is passed).
 
 ### Build from Source
 

@@ -102,5 +102,7 @@ jobs:
           files: |
             dist/codeagents-quota-monitor-*-macos-universal.dmg
             dist/codeagents-quota-monitor-*-macos-universal.zip
+            dist/codeagents-quota-monitor-macos-universal.dmg
+            dist/codeagents-quota-monitor-macos-universal.zip
             dist/codeagents-quota-monitor-*-announcement.html
             dist/SHA256SUMS.txt

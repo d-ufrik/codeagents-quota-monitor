@@ -140,6 +140,12 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
   spctl -a -t open --context context:primary-signature -vv "$DMG_PATH"
 fi
 
+echo "==> Creating stable latest-download aliases..."
+LATEST_DMG="$DIST_DIR/$EXECUTABLE_NAME-macos-$ARCH_SUFFIX.dmg"
+LATEST_ZIP="$DIST_DIR/$EXECUTABLE_NAME-macos-$ARCH_SUFFIX.zip"
+cp "$DMG_PATH" "$LATEST_DMG"
+cp "$ZIP_PATH" "$LATEST_ZIP"
+
 echo "==> Generating release announcement poster..."
 ANNOUNCEMENT_PATH="$DIST_DIR/$EXECUTABLE_NAME-$VERSION-announcement.html"
 python3 "$ROOT_DIR/scripts/generate-announcement.py" \

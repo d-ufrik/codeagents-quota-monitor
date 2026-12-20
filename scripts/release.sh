@@ -156,6 +156,12 @@ python3 "$ROOT_DIR/scripts/generate-announcement.py" \
 echo "==> Generating SHA-256 checksums..."
 (cd "$DIST_DIR" && shasum -a 256 "$(basename "$DMG_PATH")" "$(basename "$ZIP_PATH")" "$(basename "$ANNOUNCEMENT_PATH")" > SHA256SUMS.txt)
 
+if [[ -d "$HOME/Downloads" && -w "$HOME/Downloads" ]]; then
+  echo "==> Copying latest app bundle to $HOME/Downloads/$EXECUTABLE_NAME.app..."
+  rm -rf "$HOME/Downloads/$EXECUTABLE_NAME.app"
+  cp -R "$APP_BUNDLE" "$HOME/Downloads/$EXECUTABLE_NAME.app"
+fi
+
 echo ""
 echo "Release artifacts ready in $DIST_DIR:"
 ls -lh "$DMG_PATH" "$ZIP_PATH" "$ANNOUNCEMENT_PATH" "$DIST_DIR/SHA256SUMS.txt"

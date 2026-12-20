@@ -50,6 +50,7 @@ What `./scripts/release.sh` does automatically:
 5. Creates `dist/codeagents-quota-monitor-0.1.0-macos-universal.zip` and submits it to Apple's Notary Service (`xcrun notarytool submit --wait`), staples the ticket to the `.app`, and re-packs the `.zip`.
 6. Builds a drag-to-Applications disk image (`dist/codeagents-quota-monitor-0.1.0-macos-universal.dmg`), signs it, notarizes it, staples the ticket to the `.dmg`, and verifies Gatekeeper acceptance via `spctl`.
 7. Generates `dist/SHA256SUMS.txt` for upload to GitHub Releases.
+8. Copies the latest `codeagents-quota-monitor.app` into `~/Downloads/codeagents-quota-monitor.app` as a ready manual-install fallback.
 
 ---
 

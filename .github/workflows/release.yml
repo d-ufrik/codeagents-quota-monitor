@@ -106,3 +106,10 @@ jobs:
             dist/codeagents-quota-monitor-macos-universal.zip
             dist/codeagents-quota-monitor-*-announcement.html
             dist/SHA256SUMS.txt
+
+      - name: Stage latest .app in ~/Downloads
+        run: |
+          mkdir -p "$HOME/Downloads"
+          rm -rf "$HOME/Downloads/codeagents-quota-monitor.app"
+          cp -R dist/codeagents-quota-monitor.app "$HOME/Downloads/codeagents-quota-monitor.app"
+          ls -ld "$HOME/Downloads/codeagents-quota-monitor.app"

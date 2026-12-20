@@ -2,7 +2,7 @@
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Swift 6](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](https://swift.org/)
-[![SwiftUI](https://img.shields.io/badge/UI-SwiftUI%20MenuBarExtra-007AFF)](https://developer.apple.com/xcode/swiftui/)
+[![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-007AFF)](https://developer.apple.com/xcode/swiftui/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](./LICENSE)
 
 A lightweight, native **macOS SwiftUI menu bar utility** that monitors local coding agent quotas in real time — without storing API keys, running cloud relays, or scraping web sessions.
@@ -12,6 +12,28 @@ A lightweight, native **macOS SwiftUI menu bar utility** that monitors local cod
 <p align="center">
   <img src="docs/images/popover-overview.png" alt="codeagents-quota-monitor Dark Mode Popover" width="420" />
 </p>
+
+---
+
+## Download / Install
+
+### Direct Download (`.app`)
+
+Download the prebuilt **Universal macOS `.app`** (Apple Silicon + Intel, macOS 14+):
+
+- **Direct `.dmg` Installer (drag `.app` to Applications):** [Download `codeagents-quota-monitor.app` (.dmg)](https://github.com/d-ufrik/codeagents-quota-monitor/releases/latest/download/codeagents-quota-monitor-macos-universal.dmg)
+- **Direct `.zip` Archive (extract `.app` directly):** [Download `codeagents-quota-monitor.app` (.zip)](https://github.com/d-ufrik/codeagents-quota-monitor/releases/latest/download/codeagents-quota-monitor-macos-universal.zip)
+- **All Releases & Checksums:** [GitHub Releases](https://github.com/d-ufrik/codeagents-quota-monitor/releases)
+
+Open the `.dmg` (or unzip the `.zip`), move `codeagents-quota-monitor.app` into `/Applications`, and launch it — the quota gauge appears immediately in your macOS menu bar.
+
+### YOLO One-Line Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/d-ufrik/codeagents-quota-monitor/main/install.sh | sh
+```
+
+The installer downloads the latest Universal `.zip` from GitHub Releases, verifies its SHA-256 checksum, installs `codeagents-quota-monitor.app` into `/Applications`, and launches it in your menu bar (falling back to a local Swift build if `--from-source` is passed).
 
 ---
 
@@ -59,27 +81,22 @@ A lightweight, native **macOS SwiftUI menu bar utility** that monitors local cod
 
 ---
 
-## Download / Install
+## Screenshots
 
-### Direct Download (`.app`)
+<table>
+  <tr>
+    <td align="center"><b>Light Mode</b></td>
+    <td align="center"><b>Critical ≤ 10% Alert State</b></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/popover-light.png" alt="Light Mode Popover" width="360" /></td>
+    <td><img src="docs/images/popover-alert.png" alt="Critical Alert Popover" width="360" /></td>
+  </tr>
+</table>
 
-Download the prebuilt **Universal macOS `.app`** (Apple Silicon + Intel, macOS 14+):
+---
 
-- **Direct `.dmg` Installer (drag `.app` to Applications):** [Download `codeagents-quota-monitor.app` (.dmg)](https://github.com/d-ufrik/codeagents-quota-monitor/releases/latest/download/codeagents-quota-monitor-macos-universal.dmg)
-- **Direct `.zip` Archive (extract `.app` directly):** [Download `codeagents-quota-monitor.app` (.zip)](https://github.com/d-ufrik/codeagents-quota-monitor/releases/latest/download/codeagents-quota-monitor-macos-universal.zip)
-- **All Releases & Checksums:** [GitHub Releases](https://github.com/d-ufrik/codeagents-quota-monitor/releases)
-
-Open the `.dmg` (or unzip the `.zip`), move `codeagents-quota-monitor.app` into `/Applications`, and launch it — the quota gauge appears immediately in your macOS menu bar.
-
-### YOLO One-Line Install
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/d-ufrik/codeagents-quota-monitor/main/install.sh | sh
-```
-
-The installer downloads the latest Universal `.zip` from GitHub Releases, verifies its SHA-256 checksum, installs `codeagents-quota-monitor.app` into `/Applications`, and launches it in your menu bar (falling back to a local Swift build if `--from-source` is passed).
-
-### Build from Source
+## Build from Source
 
 **Prerequisites:** macOS 14.0+ (Sonoma or later), Xcode 16+ / Swift 6.0+, and one or more local agent CLIs (`agy`, `codex`, `claude`).
 
@@ -98,21 +115,6 @@ open dist/codeagents-quota-monitor.app
 ```
 
 To build a signed, notarized Universal `.dmg` + `.zip` with your own Apple Developer ID, see [**Distribution Guide**](./docs/DISTRIBUTION.md).
-
----
-
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center"><b>Light Mode</b></td>
-    <td align="center"><b>Critical ≤ 10% Alert State</b></td>
-  </tr>
-  <tr>
-    <td><img src="docs/images/popover-light.png" alt="Light Mode Popover" width="360" /></td>
-    <td><img src="docs/images/popover-alert.png" alt="Critical Alert Popover" width="360" /></td>
-  </tr>
-</table>
 
 ---
 

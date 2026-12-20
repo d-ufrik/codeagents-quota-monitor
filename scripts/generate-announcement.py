@@ -278,7 +278,7 @@ def render_html(version: str, repo: str, b64_png: str) -> str:
 def main() -> None:
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description="Generate self-contained HTML announcement poster.")
-    parser.add_argument("--version", default="0.1.0", help="Release version (e.g. 0.1.0)")
+    parser.add_argument("--version", default="0.2.0", help="Release version (e.g. 0.2.0)")
     parser.add_argument("--repo", default="d-ufrik/codeagents-quota-monitor", help="GitHub owner/repo")
     parser.add_argument(
         "--image",

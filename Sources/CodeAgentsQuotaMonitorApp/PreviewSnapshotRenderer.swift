@@ -75,7 +75,7 @@ enum PreviewSnapshotRenderer {
         let liveStore = QuotaStore(aggregator: aggregator, startPolling: false)
         liveStore.liveSnapshots = liveSnapshots
         liveStore.lastUpdated = now
-        liveStore.showInactiveAgents = true
+        liveStore.showInactiveAgents = false
         liveStore.simulationMode = .off
 
         let alert5hStore = QuotaStore(aggregator: aggregator, startPolling: false)

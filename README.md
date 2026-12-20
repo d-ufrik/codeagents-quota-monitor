@@ -26,6 +26,8 @@ A lightweight, native **macOS SwiftUI menu bar utility** that monitors local cod
   - Account email, authentication method, plan tier, and active model surfaced on every agent card (`Google OAuth` / `Google AI`, `ChatGPT` / `Plus`, `Anthropic` / `Not Signed In`).
 - **100% Local & Privacy-First**: Reads strictly from your locally authenticated CLIs (`agy`, `codex`, `claude`) over standard CLI/JSON-RPC interfaces. Zero telemetry, zero external servers, zero credential extraction.
 - **Hover Quick-Summary Tooltip**: Rolling your cursor over the menu bar icon immediately shows a native macOS tooltip listing each agent, plan tier, and exact live `5h` and `7d` remaining percentages without even clicking.
+- **Transparent In-App Auto-Updates**: Built-in **Check for updates automatically** and **Check for Updates Now** in Preferences — downloads updates directly from GitHub Releases over HTTPS, verifies `CryptoKit` SHA-256 checksums + code signatures, and atomically swaps and relaunches in one click.
+- **Smart CLI Setup Detection**: Recognizes when `Antigravity.app`, `ChatGPT.app`, or `Claude.app` is installed without its companion CLI (`agy`, `codex`, `claude`) and links straight to the official CLI setup docs.
 - **Native macOS Integration**: Built with Swift 6 & SwiftUI (`NSStatusItem` + `NSPopover`, `LSUIElement = true`), automatic Light & Dark Mode support, configurable polling interval, wake-from-sleep refresh, and built-in Alert Preview Mode.
 
 ---

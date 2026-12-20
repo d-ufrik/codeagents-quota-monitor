@@ -12,6 +12,9 @@ public final class ClaudeProvider: AgentQuotaProvider, Sendable {
 
     public func fetchSnapshot() async -> AgentQuotaSnapshot {
         guard let claudePath = runner.findExecutable(named: "claude") else {
+            if let desktopApp = runner.findInstalledDesktopApp(named: kind.companionDesktopApps) {
+                return AgentQuotaSnapshot(agent: .claude, status: .cliMissing(detectedApp: desktopApp))
+            }
             return AgentQuotaSnapshot(agent: .claude, status: .notInstalled)
         }
 

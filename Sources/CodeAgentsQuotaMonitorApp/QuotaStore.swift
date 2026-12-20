@@ -11,6 +11,15 @@ public enum PreviewAlertSimulation: String, CaseIterable, Identifiable, Sendable
     public var id: String { rawValue }
 }
 
+public enum UpdateUIState: Equatable, Sendable {
+    case idle
+    case checking
+    case upToDate(SemanticVersion)
+    case available(UpdateReleaseInfo)
+    case installing(String)
+    case failed(String)
+}
+
 @MainActor
 @Observable
 public final class QuotaStore {
@@ -18,6 +27,9 @@ public final class QuotaStore {
     public var isRefreshing: Bool = false
     public var lastUpdated: Date?
     public var simulationMode: PreviewAlertSimulation = .off
+    public var updateState: UpdateUIState = .idle
+
+    public let currentVersion: SemanticVersion
 
     public var refreshIntervalSeconds: Int {
         didSet {
@@ -44,12 +56,29 @@ public final class QuotaStore {
         }
     }
 
+    public var automaticallyCheckForUpdates: Bool {
+        didSet {
+            UserDefaults.standard.set(automaticallyCheckForUpdates, forKey: "CodeAgentsQuotaMonitor.automaticallyCheckForUpdates")
+            restartUpdateTimer()
+        }
+    }
+
     private let aggregator: QuotaAggregator
+    private let updateService: GitHubUpdateService
     private var refreshTask: Task<Void, Never>?
+    private var updateTimerTask: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
 
-    public init(aggregator: QuotaAggregator = QuotaAggregator(), startPolling: Bool = true) {
+    public init(
+        aggregator: QuotaAggregator = QuotaAggregator(),
+        updateService: GitHubUpdateService = GitHubUpdateService(),
+        currentVersion: SemanticVersion = GitHubUpdateService.currentInstalledVersion,
+        startPolling: Bool = true
+    ) {
         self.aggregator = aggregator
+        self.updateService = updateService
+        self.currentVersion = currentVersion
+
         let savedInterval = UserDefaults.standard.integer(forKey: "CodeAgentsQuotaMonitor.refreshIntervalSeconds")
         self.refreshIntervalSeconds = savedInterval > 0 ? savedInterval : 180
 
@@ -70,9 +99,16 @@ public final class QuotaStore {
             self.menuBarDisplayStyle = .singleIcon
         }
 
+        if UserDefaults.standard.object(forKey: "CodeAgentsQuotaMonitor.automaticallyCheckForUpdates") != nil {
+            self.automaticallyCheckForUpdates = UserDefaults.standard.bool(forKey: "CodeAgentsQuotaMonitor.automaticallyCheckForUpdates")
+        } else {
+            self.automaticallyCheckForUpdates = true
+        }
+
         if startPolling {
             setupWakeObserver()
             restartTimer()
+            restartUpdateTimer()
             Task { [weak self] in
                 await self?.refresh()
             }
@@ -95,9 +131,14 @@ public final class QuotaStore {
         }
     }
 
+    /// Shows active agents, error states, and agents whose companion desktop app is installed
+    /// (e.g., Antigravity.app or ChatGPT.app) even when `showInactiveAgents` is off.
     public var visibleSnapshots: [AgentQuotaSnapshot] {
         displayedSnapshots.filter { snap in
-            showInactiveAgents || snap.status.isActive || isError(snap.status)
+            showInactiveAgents
+                || snap.status.isActive
+                || snap.status.isCLIMissingWithDesktopApp
+                || isError(snap.status)
         }
     }
 
@@ -118,6 +159,51 @@ public final class QuotaStore {
         lastUpdated = Date()
     }
 
+    public func checkForUpdates(userInitiated: Bool) async {
+        if case .installing = updateState { return }
+        if case .checking = updateState { return }
+
+        if userInitiated {
+            updateState = .checking
+        }
+
+        do {
+            let outcome = try await updateService.checkForUpdates(currentVersion: currentVersion)
+            switch outcome {
+            case .upToDate(let current):
+                if userInitiated {
+                    updateState = .upToDate(current)
+                } else {
+                    updateState = .idle
+                }
+            case .updateAvailable(let release):
+                updateState = .available(release)
+            }
+        } catch {
+            if userInitiated {
+                updateState = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    public func installAvailableUpdate() async {
+        guard case .available(let release) = updateState else { return }
+        updateState = .installing("Preparing update…")
+
+        do {
+            try await updateService.downloadVerifyAndStageInstall(release: release) { [weak self] stage in
+                Task { @MainActor [weak self] in
+                    self?.updateState = .installing(stage)
+                }
+            }
+            // Detached swap helper is waiting for this PID to exit so it can swap and relaunch
+            try? await Task.sleep(for: .milliseconds(250))
+            NSApplication.shared.terminate(nil)
+        } catch {
+            updateState = .failed(error.localizedDescription)
+        }
+    }
+
     private func isError(_ status: AgentStatus) -> Bool {
         if case .error = status { return true }
         return false
@@ -131,6 +217,25 @@ public final class QuotaStore {
                 try? await Task.sleep(for: .seconds(interval))
                 guard !Task.isCancelled else { break }
                 await self?.refresh()
+            }
+        }
+    }
+
+    private func restartUpdateTimer() {
+        updateTimerTask?.cancel()
+        guard automaticallyCheckForUpdates else { return }
+
+        updateTimerTask = Task { [weak self] in
+            // Initial silent check shortly after startup
+            try? await Task.sleep(for: .seconds(12))
+            guard !Task.isCancelled else { return }
+            await self?.checkForUpdates(userInitiated: false)
+
+            // Re-check every 6 hours
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(6 * 3600))
+                guard !Task.isCancelled else { break }
+                await self?.checkForUpdates(userInitiated: false)
             }
         }
     }

@@ -49,6 +49,35 @@ public enum AgentKind: String, CaseIterable, Codable, Sendable, Identifiable {
         case .claude: return "brain.head.profile"
         }
     }
+
+    /// Official documentation URL for installing this agent's CLI.
+    public var cliDocsURL: URL {
+        switch self {
+        case .antigravity:
+            return URL(string: "https://antigravity.google/docs/cli/reference")!
+        case .codex:
+            return URL(string: "https://developers.openai.com/codex/cli")!
+        case .claude:
+            return URL(string: "https://docs.anthropic.com/en/docs/claude-code/overview")!
+        }
+    }
+
+    public var cliDocsLabel: String {
+        switch self {
+        case .antigravity: return "Get Antigravity CLI"
+        case .codex: return "Get Codex CLI"
+        case .claude: return "Get Claude Code"
+        }
+    }
+
+    /// macOS desktop app bundles that indicate the user uses this agent even if the CLI isn't installed yet.
+    public var companionDesktopApps: [String] {
+        switch self {
+        case .antigravity: return ["Antigravity.app"]
+        case .codex: return ["Codex.app", "ChatGPT.app"]
+        case .claude: return ["Claude.app"]
+        }
+    }
 }
 
 /// Time horizon of a quota bucket so the UI and menu bar clearly distinguish
@@ -199,11 +228,17 @@ public struct QuotaGroup: Codable, Sendable, Equatable, Identifiable {
 public enum AgentStatus: Codable, Sendable, Equatable {
     case active
     case inactive(reason: String)
+    case cliMissing(detectedApp: String)
     case notInstalled
     case error(message: String)
 
     public var isActive: Bool {
         if case .active = self { return true }
+        return false
+    }
+
+    public var isCLIMissingWithDesktopApp: Bool {
+        if case .cliMissing = self { return true }
         return false
     }
 }

@@ -120,6 +120,8 @@ public enum QuotaFormatting {
                 lines.append("\(snap.agent.displayName)\(planSuffix): \(detail)")
             case .inactive(let reason):
                 lines.append("\(snap.agent.displayName): \(reason)")
+            case .cliMissing(let detectedApp):
+                lines.append("\(snap.agent.displayName): \(detectedApp) found · install \(snap.agent.cliName) CLI")
             case .notInstalled:
                 lines.append("\(snap.agent.displayName): Not installed")
             case .error:

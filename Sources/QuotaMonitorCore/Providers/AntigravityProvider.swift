@@ -26,6 +26,9 @@ public final class AntigravityProvider: AgentQuotaProvider, Sendable {
 
     public func fetchSnapshot() async -> AgentQuotaSnapshot {
         guard let agyPath = runner.findExecutable(named: "agy") else {
+            if let desktopApp = runner.findInstalledDesktopApp(named: kind.companionDesktopApps) {
+                return AgentQuotaSnapshot(agent: .antigravity, status: .cliMissing(detectedApp: desktopApp))
+            }
             return AgentQuotaSnapshot(agent: .antigravity, status: .notInstalled)
         }
 

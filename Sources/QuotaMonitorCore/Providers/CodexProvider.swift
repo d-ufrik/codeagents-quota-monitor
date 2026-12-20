@@ -11,6 +11,9 @@ public final class CodexProvider: AgentQuotaProvider, Sendable {
 
     public func fetchSnapshot() async -> AgentQuotaSnapshot {
         guard let codexPath = runner.findExecutable(named: "codex") else {
+            if let desktopApp = runner.findInstalledDesktopApp(named: kind.companionDesktopApps) {
+                return AgentQuotaSnapshot(agent: .codex, status: .cliMissing(detectedApp: desktopApp))
+            }
             return AgentQuotaSnapshot(agent: .codex, status: .notInstalled)
         }
 

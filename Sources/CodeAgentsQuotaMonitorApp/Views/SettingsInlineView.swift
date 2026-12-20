@@ -1,3 +1,4 @@
+import AppKit
 import QuotaMonitorCore
 import SwiftUI
 
@@ -13,16 +14,22 @@ struct SettingsInlineView: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack {
                 Text("Preferences")
                     .font(.system(size: 12.5, weight: .semibold))
                 Spacer()
-                Button("Done") {
+                Button {
                     onDone()
+                } label: {
+                    Text("Done")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3.5)
+                        .background(Color.accentColor, in: Capsule())
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(.plain)
             }
 
             Divider()
@@ -84,6 +91,55 @@ struct SettingsInlineView: View {
 
                 Divider()
 
+                // Transparent GitHub Releases Auto-Updater
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("Updates")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("v\(store.currentVersion.description)")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    Toggle(isOn: $store.automaticallyCheckForUpdates) {
+                        Text("Check for updates automatically")
+                            .font(.system(size: 11.5))
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await store.checkForUpdates(userInitiated: true) }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if case .checking = store.updateState {
+                                    ProgressView()
+                                        .controlSize(.mini)
+                                } else {
+                                    Image(systemName: "arrow.triangle.2.circlepath")
+                                        .font(.system(size: 10, weight: .semibold))
+                                }
+                                Text("Check for Updates Now")
+                                    .font(.system(size: 11, weight: .medium))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4.5)
+                            .background(Color.primary.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isUpdateBusy)
+
+                        Spacer(minLength: 4)
+
+                        updateStatusSummaryView
+                    }
+                }
+
+                Divider()
+
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Alert Icon Preview Mode")
                         .font(.system(size: 11, weight: .semibold))
@@ -106,5 +162,56 @@ struct SettingsInlineView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.primary.opacity(0.04))
         )
+    }
+
+    private var isUpdateBusy: Bool {
+        switch store.updateState {
+        case .checking, .installing: return true
+        default: return false
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatusSummaryView: some View {
+        switch store.updateState {
+        case .idle:
+            EmptyView()
+        case .checking:
+            Text("Checking…")
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+        case .upToDate(let v):
+            HStack(spacing: 3) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.green)
+                Text("Up to date (v\(v.description))")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+        case .available(let release):
+            Button {
+                Task { await store.installAvailableUpdate() }
+            } label: {
+                Text("Install v\(release.version.description)")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(Color(red: 0.09, green: 0.62, blue: 0.84), in: Capsule())
+            }
+            .buttonStyle(.plain)
+        case .installing(let stage):
+            Text(stage)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        case .failed(let msg):
+            Text(msg)
+                .font(.system(size: 9.5))
+                .foregroundStyle(.orange)
+                .lineLimit(2)
+                .multilineTextAlignment(.trailing)
+        }
     }
 }

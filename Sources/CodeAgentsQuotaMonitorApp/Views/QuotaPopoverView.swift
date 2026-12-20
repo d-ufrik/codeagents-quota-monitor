@@ -15,6 +15,8 @@ struct QuotaPopoverView: View {
         VStack(alignment: .leading, spacing: 11) {
             topHeaderBar
 
+            updateBannerIfNeeded
+
             if summary.overallSeverity == .critical, !summary.criticalAlerts.isEmpty {
                 criticalAlertBanner
             }
@@ -107,14 +109,19 @@ struct QuotaPopoverView: View {
     }
 
     private var statusPill: some View {
-        let (label, color): (String, Color) = switch summary.overallSeverity {
-        case .healthy:
-            ("Healthy", Color(red: 0.16, green: 0.72, blue: 0.42))
-        case .warning:
-            ("Low ≤25%", Color(red: 0.95, green: 0.60, blue: 0.08))
-        case .critical:
-            ("Alert ≤\(store.criticalThresholdPercent)%", Color(red: 0.88, green: 0.18, blue: 0.18))
-        }
+        let (label, color): (String, Color) = {
+            if summary.activeAgentCount == 0 {
+                return ("Setup", Color(red: 0.32, green: 0.56, blue: 0.92))
+            }
+            switch summary.overallSeverity {
+            case .healthy:
+                return ("Healthy", Color(red: 0.16, green: 0.72, blue: 0.42))
+            case .warning:
+                return ("Low ≤25%", Color(red: 0.95, green: 0.60, blue: 0.08))
+            case .critical:
+                return ("Alert ≤\(store.criticalThresholdPercent)%", Color(red: 0.88, green: 0.18, blue: 0.18))
+            }
+        }()
 
         return HStack(spacing: 4) {
             Circle()
@@ -127,6 +134,78 @@ struct QuotaPopoverView: View {
         .padding(.horizontal, 7)
         .padding(.vertical, 2.5)
         .background(color.opacity(0.14), in: Capsule())
+    }
+
+    @ViewBuilder
+    private var updateBannerIfNeeded: some View {
+        switch store.updateState {
+        case .available(let release):
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.09, green: 0.72, blue: 0.86))
+
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text("Update Available · v\(release.version.description)")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Verified via GitHub SHA-256")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    NSWorkspace.shared.open(release.releasePageURL)
+                } label: {
+                    Image(systemName: "arrow.up.right.square")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("View release notes on GitHub")
+
+                Button {
+                    Task { await store.installAvailableUpdate() }
+                } label: {
+                    Text("Update")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color(red: 0.09, green: 0.62, blue: 0.84), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color(red: 0.09, green: 0.62, blue: 0.84).opacity(0.12))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Color(red: 0.09, green: 0.62, blue: 0.84).opacity(0.35), lineWidth: 1)
+            )
+
+        case .installing(let stage):
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text(stage)
+                    .font(.system(size: 11, weight: .medium))
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(0.05))
+            )
+
+        default:
+            EmptyView()
+        }
     }
 
     private var criticalAlertBanner: some View {

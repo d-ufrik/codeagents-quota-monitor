@@ -1,3 +1,4 @@
+import AppKit
 import QuotaMonitorCore
 import SwiftUI
 
@@ -61,6 +62,36 @@ struct AgentCardView: View {
                         .lineLimit(1)
                 }
 
+            case .cliMissing(let detectedApp):
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "info.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(accentColor)
+                            .padding(.top, 1)
+                        Text("\(detectedApp) is installed, but quota monitoring requires the **\(snapshot.agent.cliName)** CLI.")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Button {
+                        NSWorkspace.shared.open(snapshot.agent.cliDocsURL)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(snapshot.agent.cliDocsLabel)
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .foregroundStyle(accentColor)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(accentColor.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
             case .notInstalled:
                 HStack(spacing: 6) {
                     Image(systemName: "terminal")
@@ -69,6 +100,22 @@ struct AgentCardView: View {
                     Text("CLI `\(snapshot.agent.cliName)` not found locally")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Button {
+                        NSWorkspace.shared.open(snapshot.agent.cliDocsURL)
+                    } label: {
+                        HStack(spacing: 2.5) {
+                            Text("Docs")
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
 
             case .error(let message):
@@ -120,6 +167,8 @@ struct AgentCardView: View {
 
                     if let account = snapshot.account {
                         accountBadgesView(account)
+                    } else if case .cliMissing = snapshot.status {
+                        badgePill(text: "CLI Required", tint: accentColor)
                     } else if !snapshot.status.isActive {
                         badgePill(text: "Inactive", tint: .secondary)
                     }

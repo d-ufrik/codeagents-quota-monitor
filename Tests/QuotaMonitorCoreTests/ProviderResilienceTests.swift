@@ -6,21 +6,28 @@ import Testing
 /// partially installed CLIs, signed-out accounts, and failing subprocesses.
 private final class MockCommandRunner: CommandExecuting, Sendable {
     let installedTools: Set<String>
+    let installedDesktopApps: Set<String>
     let commandResponses: [String: CommandResult]
     let rpcResponses: [String: [Int: Data]]
 
     init(
         installedTools: Set<String>,
+        installedDesktopApps: Set<String> = [],
         commandResponses: [String: CommandResult] = [:],
         rpcResponses: [String: [Int: Data]] = [:]
     ) {
         self.installedTools = installedTools
+        self.installedDesktopApps = installedDesktopApps
         self.commandResponses = commandResponses
         self.rpcResponses = rpcResponses
     }
 
     func findExecutable(named name: String) -> String? {
         installedTools.contains(name) ? "/mock/bin/\(name)" : nil
+    }
+
+    func findInstalledDesktopApp(named appNames: [String]) -> String? {
+        appNames.first { installedDesktopApps.contains($0) }
     }
 
     func run(executablePath: String, arguments: [String], timeout: TimeInterval) async -> CommandResult {
@@ -180,5 +187,33 @@ struct ProviderResilienceTests {
         } else {
             Issue.record("Expected .inactive for signed-out agy, got \(snap.status)")
         }
+    }
+
+    @Test("Detects Antigravity.app and ChatGPT.app when CLIs are missing (io.local scenario)")
+    func detectsCompanionDesktopAppsWhenCLIMissing() async {
+        let mock = MockCommandRunner(
+            installedTools: [],
+            installedDesktopApps: ["Antigravity.app", "ChatGPT.app"]
+        )
+        let aggregator = QuotaAggregator(providers: [
+            AntigravityProvider(runner: mock, onboardingFilePath: "/nonexistent/onboarding.json"),
+            CodexProvider(runner: mock),
+            ClaudeProvider(runner: mock)
+        ])
+
+        let snapshots = await aggregator.fetchAll()
+        #expect(snapshots[0].status == .cliMissing(detectedApp: "Antigravity.app"))
+        #expect(snapshots[1].status == .cliMissing(detectedApp: "ChatGPT.app"))
+        #expect(snapshots[2].status == .notInstalled)
+
+        // Desktop-app-only states must never appear in menu bar or trigger <=10% alerts
+        let summary = AggregatedQuotaSummary.compute(from: snapshots)
+        #expect(summary.activeAgentCount == 0)
+        #expect(summary.overallSeverity == .healthy)
+        #expect(MenuBarIconRenderer.describe(summary: summary, style: .allAgents).displayedAgentCount == 0)
+
+        let tooltip = QuotaFormatting.menuBarTooltip(snapshots: snapshots, summary: summary, lastUpdated: Date())
+        #expect(tooltip.contains("Antigravity.app found"))
+        #expect(tooltip.contains("ChatGPT.app found"))
     }
 }

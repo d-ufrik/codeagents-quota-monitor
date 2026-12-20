@@ -2,6 +2,14 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.2.0] - 2026-12-20
+
+### Added
+- **Transparent In-App Auto-Updater**: Added **Check for updates automatically** and **Check for Updates Now** in Preferences plus a 1-click update banner in the popover. Downloads releases directly over HTTPS from GitHub Releases, verifies **SHA-256** checksums via `CryptoKit` against `SHA256SUMS.txt`, checks `codesign` & Apple `TeamIdentifier` consistency, and atomically swaps and relaunches the app.
+- **Smart Desktop App Detection & Official CLI Guidance**: Detects installed companion desktop apps (`Antigravity.app`, `ChatGPT.app` / `Codex.app`, `Claude.app`) when the required local CLI (`agy`, `codex`, `claude`) is missing, explaining why the CLI is needed and linking directly to the official installation docs.
+- **Accurate Setup Status Pill**: Displays a calm **Setup** badge when zero active agent CLIs are detected instead of `Healthy`.
+- Added unit tests for desktop app detection (`io.local` scenario) and secure updater verification (`SemanticVersion`, HTTPS host allowlist, SHA-256 tamper rejection).
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

@@ -16,6 +16,7 @@ public struct CommandResult: Sendable {
 
 public protocol CommandExecuting: Sendable {
     func findExecutable(named name: String) -> String?
+    func findInstalledDesktopApp(named appNames: [String]) -> String?
     func run(
         executablePath: String,
         arguments: [String],
@@ -65,6 +66,22 @@ public final class SystemCommandRunner: CommandExecuting, Sendable {
             let fullPath = (dir as NSString).appendingPathComponent(name)
             if FileManager.default.isExecutableFile(atPath: fullPath) {
                 return fullPath
+            }
+        }
+        return nil
+    }
+
+    public func findInstalledDesktopApp(named appNames: [String]) -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let appDirs = ["/Applications", "\(home)/Applications"]
+        let fm = FileManager.default
+        for appName in appNames {
+            for dir in appDirs {
+                let candidate = (dir as NSString).appendingPathComponent(appName)
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: candidate, isDirectory: &isDir), isDir.boolValue {
+                    return appName
+                }
             }
         }
         return nil

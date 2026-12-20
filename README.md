@@ -15,7 +15,7 @@ A lightweight, native **macOS SwiftUI menu bar utility** that monitors local cod
 
 ---
 
-## Download / Install
+## Install & Quick Start
 
 ### Direct Download (`.app`)
 

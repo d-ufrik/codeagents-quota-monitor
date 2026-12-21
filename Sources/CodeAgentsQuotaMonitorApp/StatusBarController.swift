@@ -64,6 +64,9 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
             _ = store.menuBarDisplayStyle
             _ = store.showInactiveAgents
             _ = store.criticalThresholdPercent
+            _ = store.dismissedAlertIDs
+            _ = store.readyNotifications
+            _ = store.watchedForReadyIDs
             _ = store.lastUpdated
             updateStatusItem()
         } onChange: { [weak self] in

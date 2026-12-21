@@ -42,7 +42,10 @@ The installer downloads the latest Universal `.zip` from GitHub Releases, verifi
 - **Two Selectable Menu Bar Icon Modes** (active accounts only — signed-out agents never clutter your taskbar):
   - **Single Icon**: Fits inside one compact 30pt icon — left column shows `5h` bars, right column shows `7d` weekly bars, with one row per active agent.
   - **Per-Agent**: Dedicated labeled side-by-side columns (`A`, `C`, `L`) with individual `5h` (top) and `7d` (bottom) gauges for each active agent.
-- **Unmistakable ≤ 10% Critical Alert Mode**: When any active agent's 5-hour or weekly quota reaches **≤ 10% remaining** (configurable to 10%, 15%, or 20%), the menu bar icon transforms from calm monochrome gauges into a high-contrast red alert capsule identifying the exact agent, timeframe, and percentage (e.g., `⚠ AGY 5h 8%` or `⚠ CDX 7d 7%`).
+- **Smart ≤ 10% Alerts, Live `0%` Bars & Green `Ready` Reset Notifications**:
+  - When an active quota reaches **1%–10% remaining** (configurable to 10%, 15%, or 20%), the menu bar switches to a dismissible red alert capsule (e.g., `⚠ AGY 5h 8%`).
+  - Once a bucket hits **`0%` depleted**, the menu bar automatically returns to live multi-agent bars (highlighting the depleted slot as an empty red outline) so you keep seeing your other active agents in real time.
+  - Toggle **Notify when ready (`🔔`)** on any low or depleted quota (enabled automatically for `0%` quotas in Preferences) to get a vivid emerald green **`✓ CDX 5h Ready`** capsule in the menu bar the moment that account resets and is usable again.
 - **Clear Timeframe & Account Distinction**:
   - Distinct visual badges for **5h / Daily Rolling** (`clock.fill`, teal) vs **Weekly Cap** (`calendar`, indigo).
   - Account email, authentication method, plan tier, and active model surfaced on every agent card (`Google OAuth` / `Google AI`, `ChatGPT` / `Plus`, `Anthropic` / `Not Signed In`).
@@ -65,7 +68,9 @@ The installer downloads the latest Universal `.zip` from GitHub Releases, verifi
 | **Single Icon** | Default compact mode (> 25% healthy) | One battery-sized monochrome icon showing one row per active agent split into **Left (`5h`)** and **Right (`7d`)** remaining bars. |
 | **Per-Agent** | Expanded taskbar mode (> 25% healthy) | Dedicated labeled columns (`A`, `C`, `L`) side-by-side for active accounts only, with `5h` (top) and `7d` (bottom) bars. |
 | **Warning** | Any active bucket 11%–25% remaining | In both modes, **only** the affected agent and timeframe bar highlights in amber with an indicator dot; healthy agents remain monochrome. |
-| **Critical** | Any active bucket ≤ 10% remaining | In both modes, transforms into a vivid red capsule showing the exact agent, timeframe, and percentage (e.g., `⚠ AGY 5h 8%`, `⚠ CDX 7d 7%`). |
+| **Critical (1%–10%)** | Unacknowledged active bucket 1%–10% remaining | Transforms into a dismissible vivid red capsule showing the exact agent, timeframe, and percentage (e.g., `⚠ AGY 5h 8%`). |
+| **Depleted (`0%`)** | Active bucket hits 0% remaining | Automatically returns to live multi-agent bars so your other active agents stay visible, while the depleted slot renders as an empty red outline + red indicator dot. |
+| **Ready Again** | Watched low/depleted bucket resets | Transforms into a vivid emerald green capsule (e.g., `✓ CDX 5h Ready`) with a 1-click **Got it** banner inside the popover. |
 
 > **What do the bars represent?** Each bar shows **remaining capacity** (100% = full bar, 0% = depleted). For agents with multiple model groups (such as Antigravity's *Gemini Models* and *Claude and GPT models*), each agent's `5h` bar reflects the **tightest (lowest remaining) 5h limit** across its groups and its `7d` bar reflects the **tightest weekly limit** — so you always see the real bottleneck you are closest to hitting. See [`docs/MENU_BAR_ICONS.md`](./docs/MENU_BAR_ICONS.md) for full details.
 
@@ -86,11 +91,19 @@ The installer downloads the latest Universal `.zip` from GitHub Releases, verifi
 <table>
   <tr>
     <td align="center"><b>Light Mode</b></td>
-    <td align="center"><b>Critical ≤ 10% Alert State</b></td>
+    <td align="center"><b>Critical ≤ 10% Alert (Dismissible)</b></td>
   </tr>
   <tr>
     <td><img src="docs/images/popover-light.png" alt="Light Mode Popover" width="360" /></td>
     <td><img src="docs/images/popover-alert.png" alt="Critical Alert Popover" width="360" /></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Depleted 0% (Live Bars + Notify Toggle)</b></td>
+    <td align="center"><b>Quota Ready Again Notification</b></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/popover-depleted.png" alt="Depleted 0% Popover" width="360" /></td>
+    <td><img src="docs/images/popover-ready.png" alt="Quota Ready Again Popover" width="360" /></td>
   </tr>
 </table>
 

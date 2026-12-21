@@ -82,6 +82,18 @@ struct SettingsInlineView: View {
                     .frame(width: 140)
                 }
 
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(isOn: $store.autoNotifyWhenReady) {
+                        Text("Notify in menu bar when depleted quota resets")
+                            .font(.system(size: 11.5))
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    Text("Shows a green Ready capsule in the menu bar when a 0% or watched quota becomes usable again.")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                }
+
                 Toggle(isOn: $store.showInactiveAgents) {
                     Text("Show inactive agents in popover")
                         .font(.system(size: 11.5))
@@ -151,7 +163,7 @@ struct SettingsInlineView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
-                    Text("Preview how the menu bar icon switches to a red alert badge when a 5h or Weekly quota drops to ≤\(store.criticalThresholdPercent)%.")
+                    Text("Preview how the menu bar icon transitions between live bars, ≤\(store.criticalThresholdPercent)% red alert, 0% depleted bars, and green Ready notifications.")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                 }

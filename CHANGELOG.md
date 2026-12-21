@@ -2,6 +2,14 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.3.0] - 2026-12-20
+
+### Added
+- **Smart `0%` Depleted Menu Bar Behavior**: When an agent hits `0%`, the red warning capsule no longer stays stuck forever hiding your other active agents. The menu bar automatically returns to live multi-agent bars (`Single Icon` or `Per-Agent`), rendering the depleted `0%` slot as a clear empty red outline while your other active agents continue updating in real time.
+- **Dismissible Critical Alerts (`1%–10%`)**: Added a 1-click **Dismiss** button on the red low-quota banner so you can clear the taskbar alert capsule immediately and return to live bars (dismissals reset automatically once the quota recovers).
+- **"Notify When Ready" Reset Capsule (`✓ Ready`)**: Added per-bucket **Notify / Watching (`🔔`)** toggle buttons on low/depleted rows and banners, plus a **Notify in menu bar when depleted quota resets** preference (enabled by default). When a watched or depleted quota resets and becomes usable again, the menu bar switches to an emerald green capsule (`✓ CDX 5h Ready`) paired with a dismissible green **Quota Ready Again** banner in the popover.
+- Expanded Preferences **Alert Icon Preview Mode** to preview `Live`, `≤10%`, `0%`, and `Ready` states directly in the menu bar.
+
 ## [0.2.1] - 2026-12-20
 
 ### Fixed

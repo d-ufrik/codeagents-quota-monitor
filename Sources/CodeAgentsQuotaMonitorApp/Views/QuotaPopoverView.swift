@@ -25,8 +25,16 @@ struct QuotaPopoverView: View {
 
             updateBannerIfNeeded
 
-            if summary.overallSeverity == .critical, !summary.criticalAlerts.isEmpty {
+            if !summary.readyNotifications.isEmpty {
+                readyAgainBanner
+            }
+
+            if !summary.activeCriticalBannerAlerts.isEmpty {
                 criticalAlertBanner
+            }
+
+            if !store.visibleDepletedBannerAlerts.isEmpty {
+                depletedStatusStrip(now: now)
             }
 
             if showingSettings {
@@ -48,7 +56,9 @@ struct QuotaPopoverView: View {
                             AgentCardView(
                                 snapshot: snapshot,
                                 criticalThreshold: store.criticalThresholdFraction,
-                                now: now
+                                now: now,
+                                isWatchingForReady: { store.isWatchingForReady(alertID: $0) },
+                                onToggleWatchForReady: { store.toggleWatchForReady(alertID: $0) }
                             )
                         }
                     }
@@ -70,9 +80,9 @@ struct QuotaPopoverView: View {
                     statusPill
                 }
                 if store.simulationMode != .off {
-                    Text("Previewing \(store.simulationMode.rawValue) alert state")
+                    Text("Previewing \(store.simulationMode.rawValue) state")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(store.simulationMode == .readyAgain ? Color(red: 0.14, green: 0.72, blue: 0.40) : .red)
                 }
             }
 
@@ -121,13 +131,23 @@ struct QuotaPopoverView: View {
             if summary.activeAgentCount == 0 {
                 return ("Setup", Color(red: 0.32, green: 0.56, blue: 0.92))
             }
-            switch summary.overallSeverity {
-            case .healthy:
-                return ("Healthy", Color(red: 0.16, green: 0.72, blue: 0.42))
-            case .warning:
-                return ("Low ≤25%", Color(red: 0.95, green: 0.60, blue: 0.08))
-            case .critical:
+            switch summary.menuBarPresentation {
+            case .readyCapsule:
+                return ("Ready!", Color(red: 0.12, green: 0.72, blue: 0.38))
+            case .criticalCapsule:
                 return ("Alert ≤\(store.criticalThresholdPercent)%", Color(red: 0.88, green: 0.18, blue: 0.18))
+            case .bars:
+                if !summary.depletedAlerts.isEmpty {
+                    return ("Depleted", Color(red: 0.88, green: 0.34, blue: 0.30))
+                }
+                switch summary.overallSeverity {
+                case .healthy:
+                    return ("Healthy", Color(red: 0.16, green: 0.72, blue: 0.42))
+                case .warning:
+                    return ("Low ≤25%", Color(red: 0.95, green: 0.60, blue: 0.08))
+                case .critical:
+                    return ("Low ≤\(store.criticalThresholdPercent)%", Color(red: 0.88, green: 0.18, blue: 0.18))
+                }
             }
         }()
 
@@ -216,8 +236,61 @@ struct QuotaPopoverView: View {
         }
     }
 
+    private var readyAgainBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(.white)
+                Text("Quota Ready Again")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        store.dismissAllReadyNotifications()
+                    }
+                } label: {
+                    Text("Got it")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2.5)
+                        .background(Color.white.opacity(0.24), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            ForEach(summary.readyNotifications) { item in
+                HStack(spacing: 6) {
+                    Text("\(item.agent.displayName) (\(item.accountBadge))")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("·")
+                        .foregroundStyle(.white.opacity(0.75))
+                    Text(item.windowKind.displayLabel)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.white.opacity(0.22), in: Capsule())
+                    Spacer()
+                    Text(QuotaFormatting.percentString(item.remainingFraction))
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                }
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(red: 0.09, green: 0.62, blue: 0.33).gradient)
+        )
+    }
+
     private var criticalAlertBanner: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 12, weight: .bold))
@@ -226,25 +299,56 @@ struct QuotaPopoverView: View {
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
-                Text("Taskbar Alert Active")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.88))
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        store.dismissAllActiveCriticalAlerts()
+                    }
+                } label: {
+                    Text("Dismiss")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Color.white.opacity(0.22), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Hide red taskbar badge and return to live agent bars")
             }
 
-            ForEach(summary.criticalAlerts) { alert in
+            ForEach(summary.activeCriticalBannerAlerts) { alert in
+                let watching = store.isWatchingForReady(alertID: alert.id)
                 HStack(spacing: 6) {
                     Text("\(alert.agent.displayName) (\(alert.accountBadge))")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("·")
-                        .foregroundStyle(.white.opacity(0.7))
-                    Text(alert.bucket.windowKind.displayLabel)
-                        .font(.system(size: 10, weight: .bold))
+                        .lineLimit(1)
+                    Text(alert.bucket.windowKind.shortBadge)
+                        .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(Color.white.opacity(0.22), in: Capsule())
-                    Spacer()
+                    Spacer(minLength: 4)
+                    Button {
+                        store.toggleWatchForReady(alertID: alert.id)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: watching ? "bell.badge.fill" : "bell")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text(watching ? "Watching" : "Notify")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6.5)
+                        .padding(.vertical, 2)
+                        .background(
+                            watching ? Color(red: 0.10, green: 0.65, blue: 0.35) : Color.white.opacity(0.18),
+                            in: Capsule()
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show a green Ready badge in the menu bar when this quota resets")
+
                     Text(QuotaFormatting.percentString(alert.bucket.remainingFraction))
                         .font(.system(size: 11, weight: .bold, design: .rounded))
                         .monospacedDigit()
@@ -256,6 +360,98 @@ struct QuotaPopoverView: View {
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color(red: 0.84, green: 0.16, blue: 0.18).gradient)
+        )
+    }
+
+    private func depletedStatusStrip(now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "hourglass.bottomhalf.filled")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.92, green: 0.36, blue: 0.34))
+                Text("Quota Depleted · Menu bar showing live bars")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.primary.opacity(0.9))
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        for alert in store.visibleDepletedBannerAlerts {
+                            store.dismissDepletedBanner(id: alert.id)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 18, height: 18)
+                        .background(Color.primary.opacity(0.08), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Hide this notice")
+            }
+
+            ForEach(store.visibleDepletedBannerAlerts) { alert in
+                let watching = store.isWatchingForReady(alertID: alert.id)
+                HStack(spacing: 6) {
+                    Text("\(alert.agent.displayName) · \(alert.bucket.windowKind.shortBadge)")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .lineLimit(1)
+
+                    if let resetAt = alert.bucket.resetAt {
+                        Text(QuotaFormatting.resetDescription(for: resetAt, windowKind: alert.bucket.windowKind, now: now))
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        store.toggleWatchForReady(alertID: alert.id)
+                    } label: {
+                        HStack(spacing: 3.5) {
+                            Image(systemName: watching ? "bell.badge.fill" : "bell")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text(watching ? "Notify on reset" : "Notify when ready")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        .foregroundStyle(
+                            watching
+                                ? Color(red: 0.14, green: 0.78, blue: 0.44)
+                                : .secondary
+                        )
+                        .padding(.horizontal, 7.5)
+                        .padding(.vertical, 3)
+                        .background(
+                            watching
+                                ? Color(red: 0.14, green: 0.72, blue: 0.40).opacity(0.16)
+                                : Color.primary.opacity(0.08),
+                            in: Capsule()
+                        )
+                        .overlay(
+                            Capsule()
+                                .stroke(
+                                    watching
+                                        ? Color(red: 0.14, green: 0.78, blue: 0.44).opacity(0.45)
+                                        : Color.clear,
+                                    lineWidth: 0.75
+                                )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show a green Ready badge in the menu bar when this quota becomes usable again")
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8.5)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.red.opacity(0.08))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color.red.opacity(0.28), lineWidth: 1)
         )
     }
 

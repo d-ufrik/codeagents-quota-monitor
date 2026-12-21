@@ -188,4 +188,89 @@ struct QuotaAlertAndIconTests {
         )
         #expect(textAt2032 == "in 1h 10m · 21:42")
     }
+
+    @Test("Depleted 0% bucket returns menu bar to live multi-agent bars instead of sticking on red capsule")
+    func depletedZeroReturnsToLiveBars() {
+        let now = Date()
+        let snapshots = [
+            makeSnapshot(agent: .antigravity, accountType: "Google OAuth", plan: "Google AI", shortTerm: 0.70, weekly: 0.37),
+            makeSnapshot(agent: .codex, accountType: "ChatGPT", plan: "Plus", shortTerm: 0.0, weekly: 0.84)
+        ]
+
+        let summary = AggregatedQuotaSummary.compute(from: snapshots)
+        #expect(summary.overallSeverity == .critical)
+        #expect(summary.menuBarPresentation == .bars)
+        #expect(summary.activeCriticalBannerAlerts.isEmpty)
+        #expect(summary.depletedAlerts.count == 1)
+        #expect(summary.depletedAlerts.first?.agent == .codex)
+        #expect(summary.agentStats[1].shortTermDepleted == true)
+        #expect(summary.agentStats[1].weeklyDepleted == false)
+
+        let singleMetrics = MenuBarIconRenderer.describe(summary: summary, style: .singleIcon)
+        #expect(singleMetrics.displayedAgentCount == 2)
+        #expect(singleMetrics.isTemplate == false)
+        #expect(singleMetrics.modeDescription == "single-icon-depleted-bars:2")
+
+        let allMetrics = MenuBarIconRenderer.describe(summary: summary, style: .allAgents)
+        #expect(allMetrics.displayedAgentCount == 2)
+        #expect(allMetrics.isTemplate == false)
+        #expect(allMetrics.modeDescription == "all-agents-depleted-bars:2")
+
+        let tooltip = QuotaFormatting.menuBarTooltip(snapshots: snapshots, summary: summary, lastUpdated: now, now: now)
+        #expect(tooltip.contains("Depleted (0%)"))
+        #expect(tooltip.contains("Antigravity (Google AI): 5h 70% · 7d 37%"))
+        #expect(tooltip.contains("Codex (Plus): 5h 0% · 7d 84%"))
+    }
+
+    @Test("Dismissing an active critical alert returns menu bar immediately to live multi-agent bars")
+    func dismissingCriticalAlertReturnsToBars() {
+        let snapshots = [
+            makeSnapshot(agent: .antigravity, accountType: "Google OAuth", plan: "Google AI", shortTerm: 0.70, weekly: 0.37),
+            makeSnapshot(agent: .codex, accountType: "ChatGPT", plan: "Plus", shortTerm: 0.07, weekly: 0.84)
+        ]
+
+        let beforeDismiss = AggregatedQuotaSummary.compute(from: snapshots)
+        #expect(beforeDismiss.menuBarPresentation == .criticalCapsule)
+        let alertID = try! #require(beforeDismiss.activeCriticalBannerAlerts.first?.id)
+
+        let afterDismiss = AggregatedQuotaSummary.compute(from: snapshots, dismissedAlertIDs: [alertID])
+        #expect(afterDismiss.menuBarPresentation == .bars)
+        #expect(afterDismiss.activeCriticalBannerAlerts.isEmpty)
+        #expect(MenuBarIconRenderer.describe(summary: afterDismiss, style: .singleIcon).displayedAgentCount == 2)
+    }
+
+    @Test("Ready notification displays emerald green Ready capsule in menu bar and tooltip")
+    func readyNotificationCapsule() {
+        let now = Date()
+        let snapshots = [
+            makeSnapshot(agent: .antigravity, accountType: "Google OAuth", plan: "Google AI", shortTerm: 0.70, weekly: 0.37),
+            makeSnapshot(agent: .codex, accountType: "ChatGPT", plan: "Plus", shortTerm: 1.0, weekly: 0.84)
+        ]
+        let ready = QuotaReadyItem(
+            id: QuotaAlertItem.makeID(agent: .codex, groupName: "Main", bucketID: "5h"),
+            agent: .codex,
+            accountBadge: "Plus",
+            groupName: "Main",
+            windowKind: .shortTerm,
+            remainingFraction: 1.0,
+            readyAt: now
+        )
+
+        let summary = AggregatedQuotaSummary.compute(from: snapshots, readyNotifications: [ready])
+        #expect(summary.menuBarPresentation == .readyCapsule)
+        #expect(MenuBarIconRenderer.readyLabelText(for: summary) == "CDX 5h Ready")
+
+        let metrics = MenuBarIconRenderer.describe(summary: summary, style: .singleIcon)
+        #expect(metrics.isTemplate == false)
+        #expect(metrics.modeDescription == "ready-alert:CDX 5h Ready")
+
+        let img = MenuBarIconRenderer.render(summary: summary, style: .allAgents)
+        #expect(img.isTemplate == false)
+        #expect(img.size.width >= 80)
+        #expect(img.size.height == 18)
+
+        let tooltip = QuotaFormatting.menuBarTooltip(snapshots: snapshots, summary: summary, lastUpdated: now, now: now)
+        #expect(tooltip.contains("✓ Quota Ready Again"))
+        #expect(tooltip.contains("Ready: Codex (Plus) 5h · 100%"))
+    }
 }

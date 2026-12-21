@@ -6,6 +6,8 @@ struct AgentCardView: View {
     let snapshot: AgentQuotaSnapshot
     let criticalThreshold: Double
     let now: Date
+    var isWatchingForReady: (String) -> Bool = { _ in false }
+    var onToggleWatchForReady: ((String) -> Void)? = nil
 
     private var accentColor: Color {
         switch snapshot.agent {
@@ -242,10 +244,15 @@ struct AgentCardView: View {
 
             VStack(spacing: 5.5) {
                 ForEach(group.buckets) { bucket in
+                    let alertID = QuotaAlertItem.makeID(agent: snapshot.agent, groupName: group.name, bucketID: bucket.id)
                     QuotaBucketRowView(
                         bucket: bucket,
                         criticalThreshold: criticalThreshold,
-                        now: now
+                        now: now,
+                        isWatchingForReady: isWatchingForReady(alertID),
+                        onToggleWatchForReady: onToggleWatchForReady.map { handler in
+                            { handler(alertID) }
+                        }
                     )
                 }
             }

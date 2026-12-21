@@ -4,9 +4,10 @@ import Observation
 import QuotaMonitorCore
 
 public enum PreviewAlertSimulation: String, CaseIterable, Identifiable, Sendable {
-    case off = "Live Data"
-    case lowShortTerm = "Test 5h ≤10%"
-    case lowWeekly = "Test Weekly ≤10%"
+    case off = "Live"
+    case lowShortTerm = "≤10%"
+    case depletedZero = "0%"
+    case readyAgain = "Ready"
 
     public var id: String { rawValue }
 }
@@ -28,6 +29,28 @@ public final class QuotaStore {
     public var lastUpdated: Date?
     public var simulationMode: PreviewAlertSimulation = .off
     public var updateState: UpdateUIState = .idle
+
+    /// Critical (1%–10%) alert IDs dismissed by the user until the bucket recovers.
+    public var dismissedAlertIDs: Set<String> = []
+
+    /// Depleted (0%) top-strip alert IDs hidden by the user until the bucket recovers.
+    public var dismissedDepletedBannerIDs: Set<String> = []
+
+    /// Bucket IDs the user wants a green "Ready" menu bar notification for once reset.
+    public var watchedForReadyIDs: Set<String> {
+        didSet {
+            UserDefaults.standard.set(Array(watchedForReadyIDs).sorted(), forKey: "CodeAgentsQuotaMonitor.watchedForReadyIDs")
+        }
+    }
+
+    /// Watched buckets that have reset and are waiting for the user to acknowledge.
+    public var readyNotifications: [QuotaReadyItem] = []
+
+    /// Buckets explicitly unwatched by the user during the current depletion cycle so auto-watch doesn't re-add them.
+    private var manuallyUnwatchedIDs: Set<String> = []
+
+    /// Bucket IDs known to be low or depleted on the most recent live poll.
+    private var previouslyLowOrDepletedIDs: Set<String> = []
 
     public let currentVersion: SemanticVersion
 
@@ -53,6 +76,12 @@ public final class QuotaStore {
     public var menuBarDisplayStyle: MenuBarDisplayStyle {
         didSet {
             UserDefaults.standard.set(menuBarDisplayStyle.rawValue, forKey: "CodeAgentsQuotaMonitor.menuBarDisplayStyle")
+        }
+    }
+
+    public var autoNotifyWhenReady: Bool {
+        didSet {
+            UserDefaults.standard.set(autoNotifyWhenReady, forKey: "CodeAgentsQuotaMonitor.autoNotifyWhenReady")
         }
     }
 
@@ -99,6 +128,18 @@ public final class QuotaStore {
             self.menuBarDisplayStyle = .singleIcon
         }
 
+        if UserDefaults.standard.object(forKey: "CodeAgentsQuotaMonitor.autoNotifyWhenReady") != nil {
+            self.autoNotifyWhenReady = UserDefaults.standard.bool(forKey: "CodeAgentsQuotaMonitor.autoNotifyWhenReady")
+        } else {
+            self.autoNotifyWhenReady = true
+        }
+
+        if let savedWatched = UserDefaults.standard.stringArray(forKey: "CodeAgentsQuotaMonitor.watchedForReadyIDs") {
+            self.watchedForReadyIDs = Set(savedWatched)
+        } else {
+            self.watchedForReadyIDs = []
+        }
+
         if UserDefaults.standard.object(forKey: "CodeAgentsQuotaMonitor.automaticallyCheckForUpdates") != nil {
             self.automaticallyCheckForUpdates = UserDefaults.standard.bool(forKey: "CodeAgentsQuotaMonitor.automaticallyCheckForUpdates")
         } else {
@@ -122,12 +163,12 @@ public final class QuotaStore {
     public var displayedSnapshots: [AgentQuotaSnapshot] {
         let base = liveSnapshots
         switch simulationMode {
-        case .off:
+        case .off, .readyAgain:
             return base
         case .lowShortTerm:
-            return applySimulatedLowQuota(to: base, targetWindow: .shortTerm, remaining: 0.08)
-        case .lowWeekly:
-            return applySimulatedLowQuota(to: base, targetWindow: .weekly, remaining: 0.07)
+            return applySimulatedQuota(to: base, preferredAgent: .antigravity, targetWindow: .shortTerm, remaining: 0.08)
+        case .depletedZero:
+            return applySimulatedQuota(to: base, preferredAgent: .codex, targetWindow: .shortTerm, remaining: 0.0)
         }
     }
 
@@ -142,11 +183,101 @@ public final class QuotaStore {
         }
     }
 
+    private var effectiveReadyNotifications: [QuotaReadyItem] {
+        if simulationMode == .readyAgain {
+            let target = liveSnapshots.first(where: { $0.agent == .codex && $0.status.isActive })
+                ?? liveSnapshots.first(where: { $0.status.isActive })
+            let agent = target?.agent ?? .codex
+            let badge = target?.account?.planBadge ?? target?.account?.accountType ?? "Plus"
+            let groupName = target?.groups.first?.name ?? "Codex Usage"
+            let bucketID = target?.groups.first?.buckets.first(where: { $0.windowKind == .shortTerm })?.id ?? "codex-primary"
+            return [
+                QuotaReadyItem(
+                    id: QuotaAlertItem.makeID(agent: agent, groupName: groupName, bucketID: bucketID),
+                    agent: agent,
+                    accountBadge: badge,
+                    groupName: groupName,
+                    windowKind: .shortTerm,
+                    remainingFraction: 1.0,
+                    readyAt: Date()
+                )
+            ]
+        }
+        return readyNotifications
+    }
+
     public var summary: AggregatedQuotaSummary {
         AggregatedQuotaSummary.compute(
             from: displayedSnapshots,
-            criticalThreshold: criticalThresholdFraction
+            criticalThreshold: criticalThresholdFraction,
+            dismissedAlertIDs: simulationMode == .off ? dismissedAlertIDs : [],
+            readyNotifications: effectiveReadyNotifications
         )
+    }
+
+    /// Depleted (`0%`) alerts that haven't been hidden from the compact top strip.
+    public var visibleDepletedBannerAlerts: [QuotaAlertItem] {
+        let hidden = simulationMode == .off ? dismissedDepletedBannerIDs : []
+        return summary.depletedAlerts.filter { !hidden.contains($0.id) }
+    }
+
+    public func isWatchingForReady(alertID: String) -> Bool {
+        if simulationMode == .depletedZero && autoNotifyWhenReady && !manuallyUnwatchedIDs.contains(alertID) {
+            return true
+        }
+        return watchedForReadyIDs.contains(alertID)
+    }
+
+    public func toggleWatchForReady(alertID: String) {
+        if isWatchingForReady(alertID: alertID) {
+            watchedForReadyIDs.remove(alertID)
+            manuallyUnwatchedIDs.insert(alertID)
+        } else {
+            watchedForReadyIDs.insert(alertID)
+            manuallyUnwatchedIDs.remove(alertID)
+        }
+    }
+
+    public func dismissAlert(id: String) {
+        if simulationMode != .off {
+            simulationMode = .off
+            return
+        }
+        dismissedAlertIDs.insert(id)
+    }
+
+    public func dismissAllActiveCriticalAlerts() {
+        if simulationMode != .off {
+            simulationMode = .off
+            return
+        }
+        for alert in summary.activeCriticalBannerAlerts {
+            dismissedAlertIDs.insert(alert.id)
+        }
+    }
+
+    public func dismissDepletedBanner(id: String) {
+        if simulationMode != .off {
+            simulationMode = .off
+            return
+        }
+        dismissedDepletedBannerIDs.insert(id)
+    }
+
+    public func dismissReadyNotification(id: String) {
+        if simulationMode == .readyAgain {
+            simulationMode = .off
+            return
+        }
+        readyNotifications.removeAll { $0.id == id }
+    }
+
+    public func dismissAllReadyNotifications() {
+        if simulationMode == .readyAgain {
+            simulationMode = .off
+            return
+        }
+        readyNotifications.removeAll()
     }
 
     public func refresh() async {
@@ -155,8 +286,58 @@ public final class QuotaStore {
         defer { isRefreshing = false }
 
         let fetched = await aggregator.fetchAll()
+        reconcileAlertAndReadyState(with: fetched)
         liveSnapshots = fetched
         lastUpdated = Date()
+    }
+
+    /// Tracks transitions between low/depleted (`≤ threshold` / `0%`) and recovered (`> threshold + 5%`)
+    /// so watched buckets trigger a green "Ready" notification and stale dismissals reset automatically.
+    public func reconcileAlertAndReadyState(with snapshots: [AgentQuotaSnapshot], now: Date = Date()) {
+        let recoveryThreshold = min(0.95, criticalThresholdFraction + 0.05)
+        var currentLowOrDepletedIDs: Set<String> = []
+
+        for snap in snapshots where snap.status.isActive {
+            let badge = snap.account?.planBadge ?? snap.account?.accountType ?? snap.agent.displayName
+            for group in snap.groups {
+                for bucket in group.buckets {
+                    let alertID = QuotaAlertItem.makeID(agent: snap.agent, groupName: group.name, bucketID: bucket.id)
+                    let sev = bucket.severity(criticalThreshold: criticalThresholdFraction)
+
+                    if sev == .critical {
+                        currentLowOrDepletedIDs.insert(alertID)
+                        // If a previously ready bucket dipped back to critical, drop stale ready notice
+                        readyNotifications.removeAll { $0.id == alertID }
+                        // Auto-watch depleted (0%) buckets when enabled (unless user opted out for this cycle)
+                        if bucket.isDepleted && autoNotifyWhenReady && !manuallyUnwatchedIDs.contains(alertID) {
+                            watchedForReadyIDs.insert(alertID)
+                        }
+                    } else if bucket.remainingFraction > recoveryThreshold {
+                        // Bucket has recovered: reset dismissals & opt-outs for next cycle
+                        dismissedAlertIDs.remove(alertID)
+                        dismissedDepletedBannerIDs.remove(alertID)
+                        manuallyUnwatchedIDs.remove(alertID)
+
+                        // If the user (or auto-watch) was watching this bucket, surface green Ready notification!
+                        if watchedForReadyIDs.remove(alertID) != nil {
+                            let readyItem = QuotaReadyItem(
+                                id: alertID,
+                                agent: snap.agent,
+                                accountBadge: badge,
+                                groupName: group.name,
+                                windowKind: bucket.windowKind,
+                                remainingFraction: bucket.remainingFraction,
+                                readyAt: now
+                            )
+                            readyNotifications.removeAll { $0.id == alertID }
+                            readyNotifications.append(readyItem)
+                        }
+                    }
+                }
+            }
+        }
+
+        previouslyLowOrDepletedIDs = currentLowOrDepletedIDs
     }
 
     public func checkForUpdates(userInitiated: Bool) async {
@@ -252,16 +433,18 @@ public final class QuotaStore {
         }
     }
 
-    private func applySimulatedLowQuota(
+    private func applySimulatedQuota(
         to snapshots: [AgentQuotaSnapshot],
+        preferredAgent: AgentKind,
         targetWindow: QuotaWindowKind,
         remaining: Double
     ) -> [AgentQuotaSnapshot] {
         var didMutate = false
+        let activeCount = snapshots.filter(\.status.isActive).count
+        let hasPreferred = snapshots.contains { $0.agent == preferredAgent && $0.status.isActive }
         return snapshots.map { snap in
             guard snap.status.isActive, !didMutate else { return snap }
-            let targetAgent: AgentKind = (targetWindow == .shortTerm) ? .antigravity : .codex
-            guard snap.agent == targetAgent || snapshots.filter(\.status.isActive).count == 1 else {
+            if hasPreferred && snap.agent != preferredAgent && activeCount > 1 {
                 return snap
             }
             let updatedGroups = snap.groups.map { group -> QuotaGroup in
@@ -274,7 +457,7 @@ public final class QuotaStore {
                             windowKind: bucket.windowKind,
                             windowDurationMinutes: bucket.windowDurationMinutes,
                             remainingFraction: remaining,
-                            resetAt: bucket.resetAt ?? Date().addingTimeInterval(targetWindow == .shortTerm ? 2400 : 172800),
+                            resetAt: bucket.resetAt ?? Date().addingTimeInterval(targetWindow == .shortTerm ? 5940 : 172800),
                             statusText: bucket.statusText
                         )
                     }

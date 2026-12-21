@@ -199,6 +199,11 @@ public struct QuotaBucket: Codable, Sendable, Equatable, Identifiable {
         remainingFraction * 100.0
     }
 
+    /// True when the bucket is fully depleted (0% remaining).
+    public var isDepleted: Bool {
+        remainingFraction <= 0.005
+    }
+
     public func severity(criticalThreshold: Double = 0.10) -> QuotaSeverity {
         QuotaSeverity.from(remainingFraction: remainingFraction, criticalThreshold: criticalThreshold)
     }
@@ -305,6 +310,14 @@ public struct AgentMenuBarStat: Sendable, Equatable, Identifiable {
         isActive ? max(shortTermSeverity, weeklySeverity) : .healthy
     }
 
+    public var shortTermDepleted: Bool {
+        isActive && (shortTermFraction.map { $0 <= 0.005 } ?? false)
+    }
+
+    public var weeklyDepleted: Bool {
+        isActive && (weeklyFraction.map { $0 <= 0.005 } ?? false)
+    }
+
     public init(
         agent: AgentKind,
         isActive: Bool = true,
@@ -353,12 +366,52 @@ public struct QuotaAlertItem: Sendable, Equatable, Identifiable {
         groupName: String,
         bucket: QuotaBucket
     ) {
-        self.id = "\(agent.rawValue)-\(groupName)-\(bucket.id)"
+        self.id = Self.makeID(agent: agent, groupName: groupName, bucketID: bucket.id)
         self.agent = agent
         self.accountBadge = accountBadge
         self.groupName = groupName
         self.bucket = bucket
     }
+
+    public static func makeID(agent: AgentKind, groupName: String, bucketID: String) -> String {
+        "\(agent.rawValue)-\(groupName)-\(bucketID)"
+    }
+}
+
+/// Describes a watched low/depleted quota bucket that has reset and is ready to use again.
+public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let agent: AgentKind
+    public let accountBadge: String
+    public let groupName: String
+    public let windowKind: QuotaWindowKind
+    public let remainingFraction: Double
+    public let readyAt: Date
+
+    public init(
+        id: String,
+        agent: AgentKind,
+        accountBadge: String,
+        groupName: String,
+        windowKind: QuotaWindowKind,
+        remainingFraction: Double,
+        readyAt: Date = Date()
+    ) {
+        self.id = id
+        self.agent = agent
+        self.accountBadge = accountBadge
+        self.groupName = groupName
+        self.windowKind = windowKind
+        self.remainingFraction = remainingFraction
+        self.readyAt = readyAt
+    }
+}
+
+/// Drives which visual presentation the menu bar icon uses.
+public enum MenuBarPresentationMode: Equatable, Sendable {
+    case bars
+    case criticalCapsule
+    case readyCapsule
 }
 
 /// Aggregated state computed across all active agents to drive the menu bar icon and header.
@@ -367,8 +420,15 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
     public let minShortTermFraction: Double?
     public let minWeeklyFraction: Double?
     public let agentStats: [AgentMenuBarStat]
+    /// All buckets <= critical threshold (both approaching 1-10% and depleted 0%).
     public let criticalAlerts: [QuotaAlertItem]
+    /// Unacknowledged buckets actively approaching depletion (>0% and <= critical threshold).
+    public let activeCriticalBannerAlerts: [QuotaAlertItem]
+    /// Buckets currently depleted at 0% remaining (shown cleanly without hijacking other agents' bars).
+    public let depletedAlerts: [QuotaAlertItem]
     public let warningAlerts: [QuotaAlertItem]
+    /// Watched buckets that recovered after depletion/low-quota and are ready again.
+    public let readyNotifications: [QuotaReadyItem]
     public let activeAgentCount: Int
 
     public init(
@@ -377,7 +437,10 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
         minWeeklyFraction: Double?,
         agentStats: [AgentMenuBarStat] = [],
         criticalAlerts: [QuotaAlertItem],
+        activeCriticalBannerAlerts: [QuotaAlertItem]? = nil,
+        depletedAlerts: [QuotaAlertItem] = [],
         warningAlerts: [QuotaAlertItem],
+        readyNotifications: [QuotaReadyItem] = [],
         activeAgentCount: Int
     ) {
         self.overallSeverity = overallSeverity
@@ -385,13 +448,17 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
         self.minWeeklyFraction = minWeeklyFraction
         self.agentStats = agentStats
         self.criticalAlerts = criticalAlerts
+        self.activeCriticalBannerAlerts = activeCriticalBannerAlerts ?? criticalAlerts.filter { !$0.bucket.isDepleted }
+        self.depletedAlerts = depletedAlerts
         self.warningAlerts = warningAlerts
+        self.readyNotifications = readyNotifications
         self.activeAgentCount = activeAgentCount
     }
 
-    /// Most urgent critical alert (lowest remaining percentage, tie-broken by 5h/daily first).
+    /// Most urgent active critical alert (>0% and <= threshold, unacknowledged).
     public var primaryCriticalAlert: QuotaAlertItem? {
-        criticalAlerts.min { lhs, rhs in
+        let pool = activeCriticalBannerAlerts.isEmpty ? criticalAlerts : activeCriticalBannerAlerts
+        return pool.min { lhs, rhs in
             if abs(lhs.bucket.remainingFraction - rhs.bucket.remainingFraction) > 0.0001 {
                 return lhs.bucket.remainingFraction < rhs.bucket.remainingFraction
             }
@@ -399,15 +466,34 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
         }
     }
 
+    public var primaryReadyNotification: QuotaReadyItem? {
+        readyNotifications.first
+    }
+
+    /// Determines whether the menu bar renders a red warning capsule, a green ready capsule, or live bars.
+    public var menuBarPresentation: MenuBarPresentationMode {
+        if !activeCriticalBannerAlerts.isEmpty {
+            return .criticalCapsule
+        }
+        if !readyNotifications.isEmpty {
+            return .readyCapsule
+        }
+        return .bars
+    }
+
     public static func compute(
         from snapshots: [AgentQuotaSnapshot],
         criticalThreshold: Double = 0.10,
-        warningThreshold: Double = 0.25
+        warningThreshold: Double = 0.25,
+        dismissedAlertIDs: Set<String> = [],
+        readyNotifications: [QuotaReadyItem] = []
     ) -> AggregatedQuotaSummary {
         var minShort: Double?
         var minWeekly: Double?
         var agentStats: [AgentMenuBarStat] = []
         var critical: [QuotaAlertItem] = []
+        var activeBannerCritical: [QuotaAlertItem] = []
+        var depleted: [QuotaAlertItem] = []
         var warning: [QuotaAlertItem] = []
         var activeCount = 0
 
@@ -457,6 +543,11 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
                     )
                     if sev == .critical {
                         critical.append(item)
+                        if bucket.isDepleted {
+                            depleted.append(item)
+                        } else if !dismissedAlertIDs.contains(item.id) {
+                            activeBannerCritical.append(item)
+                        }
                     } else if sev == .warning {
                         warning.append(item)
                     }
@@ -505,7 +596,10 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
             minWeeklyFraction: minWeekly,
             agentStats: agentStats,
             criticalAlerts: critical,
+            activeCriticalBannerAlerts: activeBannerCritical,
+            depletedAlerts: depleted,
             warningAlerts: warning,
+            readyNotifications: readyNotifications,
             activeAgentCount: activeCount
         )
     }

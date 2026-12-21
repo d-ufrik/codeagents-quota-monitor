@@ -82,13 +82,27 @@ public enum QuotaFormatting {
     ) -> String {
         var lines: [String] = []
 
-        switch summary.overallSeverity {
-        case .healthy:
-            lines.append("CodeAgents Quota Monitor · Healthy")
-        case .warning:
-            lines.append("CodeAgents Quota Monitor · Low Quota (≤25%)")
-        case .critical:
+        switch summary.menuBarPresentation {
+        case .readyCapsule:
+            lines.append("✓ Quota Ready Again")
+            for item in summary.readyNotifications {
+                lines.append("Ready: \(item.agent.displayName) (\(item.accountBadge)) \(item.windowKind.shortBadge) · \(percentString(item.remainingFraction))")
+            }
+        case .criticalCapsule:
             lines.append("⚠ Low Quota Alert (≤\(criticalThresholdPercent)%)")
+        case .bars:
+            if !summary.depletedAlerts.isEmpty {
+                lines.append("CodeAgents Quota Monitor · Depleted (0%)")
+            } else {
+                switch summary.overallSeverity {
+                case .healthy:
+                    lines.append("CodeAgents Quota Monitor · Healthy")
+                case .warning:
+                    lines.append("CodeAgents Quota Monitor · Low Quota (≤25%)")
+                case .critical:
+                    lines.append("CodeAgents Quota Monitor · Low Quota (≤\(criticalThresholdPercent)%)")
+                }
+            }
         }
 
         if snapshots.isEmpty {

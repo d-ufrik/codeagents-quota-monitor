@@ -40,23 +40,40 @@ enum PreviewSnapshotRenderer {
         alertStore.showInactiveAgents = true
         alertStore.simulationMode = .lowShortTerm
 
-        let alertWeeklyStore = QuotaStore(aggregator: aggregator, startPolling: false)
-        alertWeeklyStore.liveSnapshots = demoSnapshots
-        alertWeeklyStore.lastUpdated = now
-        alertWeeklyStore.showInactiveAgents = true
-        alertWeeklyStore.simulationMode = .lowWeekly
+        // 4. Depleted 0% Popover (live multi-agent bars stay active!)
+        let depletedStore = QuotaStore(aggregator: aggregator, startPolling: false)
+        depletedStore.liveSnapshots = demoSnapshots
+        depletedStore.lastUpdated = now
+        depletedStore.showInactiveAgents = false
+        depletedStore.simulationMode = .depletedZero
+
+        // 5. Ready Again Popover (green capsule notification!)
+        let readyStore = QuotaStore(aggregator: aggregator, startPolling: false)
+        readyStore.liveSnapshots = demoSnapshots
+        readyStore.lastUpdated = now
+        readyStore.showInactiveAgents = false
+        readyStore.simulationMode = .readyAgain
 
         renderView(
             framedPopover(store: alertStore, colorScheme: .dark, now: now),
             to: "\(outputDirectory)/popover-alert.png"
         )
+        renderView(
+            framedPopover(store: depletedStore, colorScheme: .dark, now: now),
+            to: "\(outputDirectory)/popover-depleted.png"
+        )
+        renderView(
+            framedPopover(store: readyStore, colorScheme: .dark, now: now),
+            to: "\(outputDirectory)/popover-ready.png"
+        )
 
-        // 4. Multi-Agent Menu Bar Icon State Showcase
+        // 6. Multi-Agent Menu Bar Icon State Showcase
         renderView(
             menuBarIconShowcase(
                 healthySummary: normalStore.summary,
+                depletedSummary: depletedStore.summary,
                 alert5hSummary: alertStore.summary,
-                alertWeeklySummary: alertWeeklyStore.summary
+                readySummary: readyStore.summary
             ),
             to: "\(outputDirectory)/menubar-states.png"
         )
@@ -84,11 +101,17 @@ enum PreviewSnapshotRenderer {
         alert5hStore.showInactiveAgents = true
         alert5hStore.simulationMode = .lowShortTerm
 
-        let alertWeeklyStore = QuotaStore(aggregator: aggregator, startPolling: false)
-        alertWeeklyStore.liveSnapshots = liveSnapshots
-        alertWeeklyStore.lastUpdated = now
-        alertWeeklyStore.showInactiveAgents = true
-        alertWeeklyStore.simulationMode = .lowWeekly
+        let depletedStore = QuotaStore(aggregator: aggregator, startPolling: false)
+        depletedStore.liveSnapshots = liveSnapshots
+        depletedStore.lastUpdated = now
+        depletedStore.showInactiveAgents = false
+        depletedStore.simulationMode = .depletedZero
+
+        let readyStore = QuotaStore(aggregator: aggregator, startPolling: false)
+        readyStore.liveSnapshots = liveSnapshots
+        readyStore.lastUpdated = now
+        readyStore.showInactiveAgents = false
+        readyStore.simulationMode = .readyAgain
 
         renderView(
             framedPopover(store: liveStore, colorScheme: .dark, now: now),
@@ -97,8 +120,9 @@ enum PreviewSnapshotRenderer {
         renderView(
             menuBarIconShowcase(
                 healthySummary: liveStore.summary,
+                depletedSummary: depletedStore.summary,
                 alert5hSummary: alert5hStore.summary,
-                alertWeeklySummary: alertWeeklyStore.summary
+                readySummary: readyStore.summary
             ),
             to: "\(outputDirectory)/live_menubar_states.png"
         )
@@ -240,51 +264,17 @@ enum PreviewSnapshotRenderer {
 
     private static func menuBarIconShowcase(
         healthySummary: AggregatedQuotaSummary,
+        depletedSummary: AggregatedQuotaSummary,
         alert5hSummary: AggregatedQuotaSummary,
-        alertWeeklySummary: AggregatedQuotaSummary
+        readySummary: AggregatedQuotaSummary
     ) -> some View {
-        let warningSummary = AggregatedQuotaSummary(
-            overallSeverity: .warning,
-            minShortTermFraction: 0.19,
-            minWeeklyFraction: 0.84,
-            agentStats: [
-                AgentMenuBarStat(
-                    agent: .antigravity,
-                    isActive: true,
-                    shortTermFraction: 0.19,
-                    weeklyFraction: 0.84,
-                    shortTermSeverity: .warning,
-                    weeklySeverity: .healthy
-                ),
-                AgentMenuBarStat(
-                    agent: .codex,
-                    isActive: true,
-                    shortTermFraction: 0.96,
-                    weeklyFraction: 0.92,
-                    shortTermSeverity: .healthy,
-                    weeklySeverity: .healthy
-                ),
-                AgentMenuBarStat(
-                    agent: .claude,
-                    isActive: false,
-                    shortTermFraction: nil,
-                    weeklyFraction: nil,
-                    shortTermSeverity: .healthy,
-                    weeklySeverity: .healthy
-                )
-            ],
-            criticalAlerts: [],
-            warningAlerts: [],
-            activeAgentCount: 2
-        )
-
         let states: [(title: String, subtitle: String, summary: AggregatedQuotaSummary, style: MenuBarDisplayStyle)] = [
             ("Single Icon · Healthy", "One compact glyph (Left=5h, Right=7d · active rows)", healthySummary, .singleIcon),
-            ("Single Icon · Warning", "Only the affected agent's cell turns amber", warningSummary, .singleIcon),
+            ("Single Icon · 0% Depleted", "Depleted cell turns empty red; other agents stay live", depletedSummary, .singleIcon),
             ("Per-Agent · Healthy", "Active agents only (A & C; inactive omitted)", healthySummary, .allAgents),
-            ("Per-Agent · Warning", "Only the low agent & window highlight amber", warningSummary, .allAgents),
-            ("Critical 5h (≤10%)", "Red alert capsule · Agent + 5h + % (both modes)", alert5hSummary, .singleIcon),
-            ("Critical Weekly (≤10%)", "Red alert capsule · Agent + 7d + % (both modes)", alertWeeklySummary, .allAgents)
+            ("Per-Agent · 0% Depleted", "Live A & C 7d bars stay visible beside empty red 5h bar", depletedSummary, .allAgents),
+            ("Critical Alert (1–10%)", "Dismissible red capsule · Agent + window + %", alert5hSummary, .singleIcon),
+            ("Ready Again (Reset)", "Emerald green capsule when watched quota resets", readySummary, .allAgents)
         ]
 
         return VStack(alignment: .leading, spacing: 12) {

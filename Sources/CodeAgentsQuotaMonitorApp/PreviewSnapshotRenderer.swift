@@ -225,7 +225,7 @@ enum PreviewSnapshotRenderer {
             ? Color(red: 0.07, green: 0.08, blue: 0.09)
             : Color(red: 0.87, green: 0.89, blue: 0.92)
 
-        return QuotaPopoverView(store: store, now: now)
+        return QuotaPopoverView(store: store, fixedNow: now)
             .background(bg)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(

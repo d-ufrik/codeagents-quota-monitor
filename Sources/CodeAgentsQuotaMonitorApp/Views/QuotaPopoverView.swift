@@ -4,7 +4,8 @@ import SwiftUI
 
 struct QuotaPopoverView: View {
     @Bindable var store: QuotaStore
-    var now: Date = Date()
+    /// Optional fixed clock used only by headless preview rendering; nil uses live wall-clock time.
+    var fixedNow: Date? = nil
     @State private var showingSettings = false
 
     private var summary: AggregatedQuotaSummary {
@@ -12,6 +13,13 @@ struct QuotaPopoverView: View {
     }
 
     var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            let currentNow = fixedNow ?? context.date
+            content(now: currentNow)
+        }
+    }
+
+    private func content(now: Date) -> some View {
         VStack(alignment: .leading, spacing: 11) {
             topHeaderBar
 
@@ -47,7 +55,7 @@ struct QuotaPopoverView: View {
                 }
             }
 
-            footerBar
+            footerBar(now: now)
         }
         .padding(14)
         .frame(width: 382)
@@ -346,7 +354,7 @@ struct QuotaPopoverView: View {
         )
     }
 
-    private var footerBar: some View {
+    private func footerBar(now: Date) -> some View {
         HStack {
             Text(QuotaFormatting.updatedAgoString(since: store.lastUpdated, now: now))
                 .font(.system(size: 10))

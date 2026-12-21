@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.2.1] - 2026-12-20
+
+### Fixed
+- **Live Reset Countdowns & Updated-Ago Clock**: Replaced the launch-time captured `Date()` in `QuotaPopoverView` with a live `TimelineView(.periodic(from: .now, by: 15))` clock so relative countdowns (e.g., `in 2h 10m · 21:42`) and `"Updated Xm ago"` always stay strictly consistent with the current wall-clock time even after the menu bar app runs for hours or days.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

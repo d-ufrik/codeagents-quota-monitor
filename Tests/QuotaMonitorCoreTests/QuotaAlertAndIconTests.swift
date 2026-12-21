@@ -158,4 +158,34 @@ struct QuotaAlertAndIconTests {
         #expect(tooltip.contains("Claude Code: No active account"))
         #expect(tooltip.contains("Updated just now"))
     }
+
+    @Test("Reset countdown stays mathematically consistent with wall-clock time as clock advances")
+    func resetCountdownConsistency() {
+        var comps = DateComponents()
+        comps.year = 2026
+        comps.month = 12
+        comps.day = 20
+        comps.hour = 19
+        comps.minute = 32
+        comps.second = 0
+        let calendar = Calendar.current
+        let now1932 = calendar.date(from: comps)!
+        let reset2142 = now1932.addingTimeInterval((2 * 60 + 10) * 60) // 21:42 (2h 10m later)
+
+        let textAt1932 = QuotaFormatting.resetDescription(
+            for: reset2142,
+            windowKind: .shortTerm,
+            now: now1932
+        )
+        #expect(textAt1932 == "in 2h 10m · 21:42")
+
+        // Advance current clock by 1 hour to 20:32 -> countdown must decrease by 1 hour
+        let now2032 = now1932.addingTimeInterval(3600)
+        let textAt2032 = QuotaFormatting.resetDescription(
+            for: reset2142,
+            windowKind: .shortTerm,
+            now: now2032
+        )
+        #expect(textAt2032 == "in 1h 10m · 21:42")
+    }
 }

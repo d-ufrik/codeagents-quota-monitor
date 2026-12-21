@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.3.1] - 2026-12-20
+
+### Fixed
+- **One-Click & 15-Minute Auto-Dismiss for `Ready` Capsule**: The emerald green `✓ Ready` menu bar capsule no longer stays pinned until you manually click **Got it**. Clicking the menu bar icon once immediately restores the normal live multi-agent bars icon (while displaying the green **Quota Ready Again** summary once inside the opened popover and clearing it on close), and unclicked `Ready` notifications automatically expire after **15 minutes**.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

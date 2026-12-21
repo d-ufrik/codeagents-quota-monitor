@@ -380,6 +380,9 @@ public struct QuotaAlertItem: Sendable, Equatable, Identifiable {
 
 /// Describes a watched low/depleted quota bucket that has reset and is ready to use again.
 public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
+    /// Automatically expire unclicked ready notifications after 15 minutes.
+    public static let defaultLifetime: TimeInterval = 15 * 60
+
     public let id: String
     public let agent: AgentKind
     public let accountBadge: String
@@ -387,6 +390,9 @@ public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
     public let windowKind: QuotaWindowKind
     public let remainingFraction: Double
     public let readyAt: Date
+    /// True once the user has clicked the menu bar icon once; immediately restores the normal icon
+    /// while still allowing the popover to display the banner for that single visit.
+    public let menuBarAcknowledged: Bool
 
     public init(
         id: String,
@@ -395,7 +401,8 @@ public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
         groupName: String,
         windowKind: QuotaWindowKind,
         remainingFraction: Double,
-        readyAt: Date = Date()
+        readyAt: Date = Date(),
+        menuBarAcknowledged: Bool = false
     ) {
         self.id = id
         self.agent = agent
@@ -404,6 +411,24 @@ public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
         self.windowKind = windowKind
         self.remainingFraction = remainingFraction
         self.readyAt = readyAt
+        self.menuBarAcknowledged = menuBarAcknowledged
+    }
+
+    public func isExpired(at now: Date = Date(), lifetime: TimeInterval = QuotaReadyItem.defaultLifetime) -> Bool {
+        now.timeIntervalSince(readyAt) >= lifetime
+    }
+
+    public func acknowledgingMenuBar() -> QuotaReadyItem {
+        QuotaReadyItem(
+            id: id,
+            agent: agent,
+            accountBadge: accountBadge,
+            groupName: groupName,
+            windowKind: windowKind,
+            remainingFraction: remainingFraction,
+            readyAt: readyAt,
+            menuBarAcknowledged: true
+        )
     }
 }
 
@@ -466,8 +491,12 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
         }
     }
 
+    public var unacknowledgedReadyNotifications: [QuotaReadyItem] {
+        readyNotifications.filter { !$0.menuBarAcknowledged }
+    }
+
     public var primaryReadyNotification: QuotaReadyItem? {
-        readyNotifications.first
+        unacknowledgedReadyNotifications.first ?? readyNotifications.first
     }
 
     /// Determines whether the menu bar renders a red warning capsule, a green ready capsule, or live bars.
@@ -475,7 +504,7 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
         if !activeCriticalBannerAlerts.isEmpty {
             return .criticalCapsule
         }
-        if !readyNotifications.isEmpty {
+        if !unacknowledgedReadyNotifications.isEmpty {
             return .readyCapsule
         }
         return .bars
@@ -486,8 +515,10 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
         criticalThreshold: Double = 0.10,
         warningThreshold: Double = 0.25,
         dismissedAlertIDs: Set<String> = [],
-        readyNotifications: [QuotaReadyItem] = []
+        readyNotifications: [QuotaReadyItem] = [],
+        now: Date = Date()
     ) -> AggregatedQuotaSummary {
+        let unexpiredReady = readyNotifications.filter { !$0.isExpired(at: now) }
         var minShort: Double?
         var minWeekly: Double?
         var agentStats: [AgentMenuBarStat] = []
@@ -599,7 +630,7 @@ public struct AggregatedQuotaSummary: Sendable, Equatable {
             activeCriticalBannerAlerts: activeBannerCritical,
             depletedAlerts: depleted,
             warningAlerts: warning,
-            readyNotifications: readyNotifications,
+            readyNotifications: unexpiredReady,
             activeAgentCount: activeCount
         )
     }

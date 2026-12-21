@@ -92,7 +92,8 @@ public enum MenuBarIconRenderer {
         guard let primary = summary.primaryReadyNotification else {
             return "READY"
         }
-        let extra = summary.readyNotifications.count > 1 ? " +\(summary.readyNotifications.count - 1)" : ""
+        let activeCount = max(1, summary.unacknowledgedReadyNotifications.count)
+        let extra = activeCount > 1 ? " +\(activeCount - 1)" : ""
         return "\(primary.agent.shortCode) \(primary.windowKind.shortBadge) Ready\(extra)"
     }
 

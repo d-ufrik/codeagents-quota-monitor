@@ -273,4 +273,52 @@ struct QuotaAlertAndIconTests {
         #expect(tooltip.contains("✓ Quota Ready Again"))
         #expect(tooltip.contains("Ready: Codex (Plus) 5h · 100%"))
     }
+
+    @Test("Ready capsule returns immediately to normal icon after one click and auto-expires after 15 minutes")
+    func readyNotificationClickOnceAnd15MinExpiry() {
+        let baseTime = Date(timeIntervalSince1970: 1_766_270_000)
+        let snapshots = [
+            makeSnapshot(agent: .antigravity, accountType: "Google OAuth", plan: "Google AI", shortTerm: 0.70, weekly: 0.37),
+            makeSnapshot(agent: .codex, accountType: "ChatGPT", plan: "Plus", shortTerm: 1.0, weekly: 0.84)
+        ]
+        let ready = QuotaReadyItem(
+            id: QuotaAlertItem.makeID(agent: .codex, groupName: "Main", bucketID: "5h"),
+            agent: .codex,
+            accountBadge: "Plus",
+            groupName: "Main",
+            windowKind: .shortTerm,
+            remainingFraction: 1.0,
+            readyAt: baseTime
+        )
+
+        // 1. At 14m 59s (unclicked): green Ready capsule is still active
+        let almostExpired = AggregatedQuotaSummary.compute(
+            from: snapshots,
+            readyNotifications: [ready],
+            now: baseTime.addingTimeInterval(14 * 60 + 59)
+        )
+        #expect(almostExpired.menuBarPresentation == .readyCapsule)
+        #expect(almostExpired.readyNotifications.count == 1)
+
+        // 2. Clicking once marks menuBarAcknowledged -> menu bar returns immediately to normal bars,
+        //    while the opened popover can still display the Ready banner for that visit
+        let afterClick = AggregatedQuotaSummary.compute(
+            from: snapshots,
+            readyNotifications: [ready.acknowledgingMenuBar()],
+            now: baseTime.addingTimeInterval(30)
+        )
+        #expect(afterClick.menuBarPresentation == .bars)
+        #expect(afterClick.readyNotifications.count == 1)
+        #expect(MenuBarIconRenderer.describe(summary: afterClick, style: .singleIcon).modeDescription == "single-icon-healthy:2")
+
+        // 3. At 15m 00s (never clicked): auto-expires completely back to normal icon & no banner
+        let expired = AggregatedQuotaSummary.compute(
+            from: snapshots,
+            readyNotifications: [ready],
+            now: baseTime.addingTimeInterval(15 * 60)
+        )
+        #expect(expired.menuBarPresentation == .bars)
+        #expect(expired.readyNotifications.isEmpty)
+        #expect(MenuBarIconRenderer.describe(summary: expired, style: .singleIcon).isTemplate == true)
+    }
 }

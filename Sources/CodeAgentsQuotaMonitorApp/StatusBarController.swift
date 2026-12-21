@@ -6,7 +6,7 @@ import SwiftUI
 /// Owns the macOS `NSStatusItem` (for guaranteed native hover tooltips and pixel-exact Retina icons)
 /// and presents the SwiftUI `QuotaPopoverView` inside a transient `NSPopover`.
 @MainActor
-final class StatusBarController: NSObject, NSApplicationDelegate {
+final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let store = QuotaStore()
 
     private var statusItem: NSStatusItem?
@@ -39,12 +39,14 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
         let pop = NSPopover()
         pop.behavior = .transient
         pop.animates = true
+        pop.delegate = self
         pop.contentViewController = hosting
         self.popover = pop
 
-        // Refresh relative "Updated Xm ago" text in rollover tooltip every 30s
+        // Refresh relative "Updated Xm ago" tooltip text & prune 15m-expired Ready capsules every 30s
         tooltipTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
+                self?.store.pruneExpiredReadyNotifications()
                 self?.updateTooltipOnly()
             }
         }
@@ -107,10 +109,16 @@ final class StatusBarController: NSObject, NSApplicationDelegate {
         if popover.isShown {
             popover.performClose(sender)
         } else {
-            updateTooltipOnly()
+            // Clicking the Ready capsule once immediately returns the menu bar icon to normal live bars
+            store.acknowledgeReadyCapsuleOnClick()
+            updateStatusItem()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
             NSApp.activate(ignoringOtherApps: false)
         }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        store.clearAcknowledgedReadyNotifications()
     }
 }

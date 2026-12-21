@@ -56,7 +56,7 @@ Displays dedicated labeled columns for each **active** agent side-by-side in the
 | **11% – 25%** | Warning | Switches to color rendering (`isTemplate = false`). **Only** the affected agent's low bar (`5h` or `7d`) turns amber with an indicator dot; healthy agents and windows stay monochrome. |
 | **1% – 10%** *(configurable)* | Critical | Transforms into a dismissible crimson red alert capsule with a warning triangle, 3-letter agent code, timeframe (`5h` or `7d`), and remaining percentage — e.g., `⚠ AGY 5h 8%`. Click **Dismiss** in the popover to return immediately to live multi-agent bars. |
 | **0%** | Depleted | Automatically returns to live multi-agent bars (`Single Icon` or `Per-Agent`) so your other active agents never get hidden behind a stuck alert. The depleted slot renders as an empty red-outlined track with a red indicator dot. |
-| **Reset (Watched)** | Ready Again | When a watched or auto-watched depleted bucket resets and becomes usable again, the menu bar switches to an emerald green capsule (`✓ CDX 5h Ready`) with a 1-click **Got it** banner in the popover. |
+| **Reset (Watched)** | Ready Again | When a watched or auto-watched depleted bucket resets and becomes usable again, the menu bar switches to an emerald green capsule (`✓ CDX 5h Ready`). Clicking the icon once immediately restores normal live bars (showing the green summary once inside the popover), and unclicked capsules auto-expire after **15 minutes**. |
 
 > **Hover Tooltip:** Rolling the mouse pointer over the menu bar icon (in either mode) displays a native macOS quick-summary tooltip with each agent's plan and exact live `5h` and `7d` remaining percentages (for example, `Antigravity (Google AI): 5h 45% · 7d 84%`).
 

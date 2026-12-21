@@ -89,7 +89,7 @@ struct SettingsInlineView: View {
                     }
                     .toggleStyle(.switch)
                     .controlSize(.small)
-                    Text("Shows a green Ready capsule in the menu bar when a 0% or watched quota becomes usable again.")
+                    Text("Shows a green Ready capsule when a 0% or watched quota resets (clears on first click or after 15 min).")
                         .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
                 }

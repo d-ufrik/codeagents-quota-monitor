@@ -96,6 +96,7 @@ public final class QuotaStore {
     private let updateService: GitHubUpdateService
     private var refreshTask: Task<Void, Never>?
     private var updateTimerTask: Task<Void, Never>?
+    private var readyExpiryTask: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
 
     public init(
@@ -264,12 +265,42 @@ public final class QuotaStore {
         dismissedDepletedBannerIDs.insert(id)
     }
 
+    /// Called the instant the user clicks the menu bar icon once:
+    /// immediately restores the normal live bars icon while letting the opened popover show the Ready banner once.
+    public func acknowledgeReadyCapsuleOnClick() {
+        guard simulationMode == .off, !readyNotifications.isEmpty else { return }
+        let updated = readyNotifications.map { $0.acknowledgingMenuBar() }
+        if updated != readyNotifications {
+            readyNotifications = updated
+        }
+    }
+
+    /// Called when the popover closes so one-shot acknowledged Ready banners don't linger on future opens.
+    public func clearAcknowledgedReadyNotifications() {
+        guard simulationMode == .off else { return }
+        if readyNotifications.contains(where: \.menuBarAcknowledged) {
+            readyNotifications.removeAll(where: \.menuBarAcknowledged)
+            scheduleReadyNotificationExpiry()
+        }
+    }
+
+    /// Removes any Ready notifications older than 15 minutes so the green capsule never lingers indefinitely.
+    public func pruneExpiredReadyNotifications(now: Date = Date()) {
+        guard !readyNotifications.isEmpty else { return }
+        let before = readyNotifications.count
+        readyNotifications.removeAll { $0.isExpired(at: now) }
+        if readyNotifications.count != before {
+            scheduleReadyNotificationExpiry(now: now)
+        }
+    }
+
     public func dismissReadyNotification(id: String) {
         if simulationMode == .readyAgain {
             simulationMode = .off
             return
         }
         readyNotifications.removeAll { $0.id == id }
+        scheduleReadyNotificationExpiry()
     }
 
     public func dismissAllReadyNotifications() {
@@ -278,6 +309,24 @@ public final class QuotaStore {
             return
         }
         readyNotifications.removeAll()
+        scheduleReadyNotificationExpiry()
+    }
+
+    private func scheduleReadyNotificationExpiry(now: Date = Date()) {
+        readyExpiryTask?.cancel()
+        readyExpiryTask = nil
+
+        guard let earliestExpiry = readyNotifications
+            .map({ $0.readyAt.addingTimeInterval(QuotaReadyItem.defaultLifetime) })
+            .min()
+        else { return }
+
+        let delay = max(1.0, earliestExpiry.timeIntervalSince(now))
+        readyExpiryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
+            self?.pruneExpiredReadyNotifications()
+        }
     }
 
     public func refresh() async {
@@ -294,6 +343,7 @@ public final class QuotaStore {
     /// Tracks transitions between low/depleted (`≤ threshold` / `0%`) and recovered (`> threshold + 5%`)
     /// so watched buckets trigger a green "Ready" notification and stale dismissals reset automatically.
     public func reconcileAlertAndReadyState(with snapshots: [AgentQuotaSnapshot], now: Date = Date()) {
+        pruneExpiredReadyNotifications(now: now)
         let recoveryThreshold = min(0.95, criticalThresholdFraction + 0.05)
         var currentLowOrDepletedIDs: Set<String> = []
 
@@ -338,6 +388,7 @@ public final class QuotaStore {
         }
 
         previouslyLowOrDepletedIDs = currentLowOrDepletedIDs
+        scheduleReadyNotificationExpiry(now: now)
     }
 
     public func checkForUpdates(userInitiated: Bool) async {

@@ -70,7 +70,7 @@ The installer downloads the latest Universal `.zip` from GitHub Releases, verifi
 | **Warning** | Any active bucket 11%–25% remaining | In both modes, **only** the affected agent and timeframe bar highlights in amber with an indicator dot; healthy agents remain monochrome. |
 | **Critical (1%–10%)** | Unacknowledged active bucket 1%–10% remaining | Transforms into a dismissible vivid red capsule showing the exact agent, timeframe, and percentage (e.g., `⚠ AGY 5h 8%`). |
 | **Depleted (`0%`)** | Active bucket hits 0% remaining | Automatically returns to live multi-agent bars so your other active agents stay visible, while the depleted slot renders as an empty red outline + red indicator dot. |
-| **Ready Again** | Watched low/depleted bucket resets | Transforms into a vivid emerald green capsule (e.g., `✓ CDX 5h Ready`) with a 1-click **Got it** banner inside the popover. |
+| **Ready Again** | Watched low/depleted bucket resets | Transforms into a vivid emerald green capsule (e.g., `✓ CDX 5h Ready`) until clicked once or after 15 minutes, then returns automatically to live multi-agent bars. |
 
 > **What do the bars represent?** Each bar shows **remaining capacity** (100% = full bar, 0% = depleted). For agents with multiple model groups (such as Antigravity's *Gemini Models* and *Claude and GPT models*), each agent's `5h` bar reflects the **tightest (lowest remaining) 5h limit** across its groups and its `7d` bar reflects the **tightest weekly limit** — so you always see the real bottleneck you are closest to hitting. See [`docs/MENU_BAR_ICONS.md`](./docs/MENU_BAR_ICONS.md) for full details.
 

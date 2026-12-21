@@ -240,7 +240,7 @@ public enum UpdateSecurity {
 /// validates code signatures, swaps the `.app` bundle, and relaunches transparently.
 public final class GitHubUpdateService: Sendable {
     public static let defaultRepo = "d-ufrik/codeagents-quota-monitor"
-    public static let fallbackVersion = SemanticVersion(0, 3, 0)
+    public static let fallbackVersion = SemanticVersion(0, 3, 1)
 
     private let repo: String
 

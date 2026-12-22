@@ -2,6 +2,13 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.3.2] - 2026-12-21
+
+### Fixed
+- **Stale-While-Error Retention & 15s Auto-Retry**: A single transient CLI or backend timeout (such as `agy usage --json` stalling on `context deadline exceeded`) no longer wipes out an agent's bars from the menu bar or popover. The monitor now retains the last known good active snapshot across up to 2 consecutive transient errors and automatically retries after **15 seconds** instead of waiting for the full refresh interval.
+- **No Silent Hiding on `agy login --status` Timeout**: `AntigravityProvider` now uses valid `agy usage --json` data even if `agy login --status` transiently fails or times out (preserving the cached account email), and only classifies Antigravity as `.inactive` when the CLI explicitly reports being signed out.
+- **Non-`SUCCESS` JSON Error Handling**: Non-`SUCCESS` responses from `agy usage --json` are now treated as retryable `.error` states rather than silently hiding the agent as `.inactive`.
+
 ## [0.3.1] - 2026-12-20
 
 ### Fixed

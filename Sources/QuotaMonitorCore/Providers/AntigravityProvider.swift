@@ -45,9 +45,33 @@ public final class AntigravityProvider: AgentQuotaProvider, Sendable {
 
         let (usage, login) = await (usageResult, loginResult)
         let tierHint = readOnboardingAccountTier()
-        let account = Self.parseLoginStatus(login.stdout + "\n" + login.stderr, tierHint: tierHint)
+        let loginText = login.stdout + "\n" + login.stderr
+        let account = Self.parseLoginStatus(loginText, tierHint: tierHint)
 
-        if login.exitCode != 0 && account == nil {
+        // If `agy usage --json` succeeded with valid quota groups, never discard it just because
+        // `agy login --status` transiently failed or timed out.
+        if !usage.timedOut,
+           let groups = try? Self.parseUsageJSON(usage.stdout),
+           !groups.isEmpty {
+            return AgentQuotaSnapshot(
+                agent: .antigravity,
+                status: .active,
+                account: account ?? AccountInfo(accountType: "Google OAuth", planBadge: tierHint),
+                groups: groups
+            )
+        }
+
+        // Only treat Antigravity as signed-out (.inactive) when CLI explicitly reports not logged in,
+        // NOT on transient timeouts or backend stalls (which should surface as .error so the store
+        // can retain the last good snapshot and auto-retry).
+        let combinedLower = (loginText + "\n" + usage.stdout + "\n" + usage.stderr).lowercased()
+        let explicitlySignedOut = !login.timedOut && login.exitCode != 0 && account == nil && (
+            combinedLower.contains("not signed in")
+            || combinedLower.contains("not logged in")
+            || combinedLower.contains("run agy login")
+            || combinedLower.contains("please login")
+        )
+        if explicitlySignedOut {
             return AgentQuotaSnapshot(
                 agent: .antigravity,
                 status: .inactive(reason: "Not signed in to Antigravity"),
@@ -66,6 +90,15 @@ public final class AntigravityProvider: AgentQuotaProvider, Sendable {
         do {
             let groups = try Self.parseUsageJSON(usage.stdout)
             if groups.isEmpty {
+                if usage.exitCode != 0 {
+                    let errText = usage.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let msg = errText.isEmpty ? "agy usage exited with status \(usage.exitCode)" : errText.components(separatedBy: .newlines).first ?? "agy usage failed"
+                    return AgentQuotaSnapshot(
+                        agent: .antigravity,
+                        status: .error(message: msg),
+                        account: account
+                    )
+                }
                 return AgentQuotaSnapshot(
                     agent: .antigravity,
                     status: .inactive(reason: "No quota buckets returned"),
@@ -150,6 +183,13 @@ public final class AntigravityProvider: AgentQuotaProvider, Sendable {
 
         let decoder = JSONDecoder()
         let envelope = try decoder.decode(UsageEnvelope.self, from: data)
+        if let status = envelope.status, !status.isEmpty, status.uppercased() != "SUCCESS" {
+            throw NSError(
+                domain: "AntigravityProvider",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "agy usage returned status \(status)"]
+            )
+        }
         guard let dtoGroups = envelope.command?.data?.groups else {
             return []
         }

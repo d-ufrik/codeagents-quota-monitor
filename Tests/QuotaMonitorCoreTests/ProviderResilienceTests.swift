@@ -216,4 +216,86 @@ struct ProviderResilienceTests {
         #expect(tooltip.contains("Antigravity.app found"))
         #expect(tooltip.contains("ChatGPT.app found"))
     }
+
+    @Test("Antigravity stays active when usage JSON succeeds even if login --status times out")
+    func agyUsageSucceedsWhenLoginTimesOut() async {
+        let mock = MockCommandRunner(
+            installedTools: ["agy"],
+            commandResponses: [
+                "agy usage --json": CommandResult(stdout: Self.sampleAgyUsageJSON, stderr: "", exitCode: 0),
+                "agy login --status": CommandResult(stdout: "", stderr: "", exitCode: 15, timedOut: true)
+            ]
+        )
+        let provider = AntigravityProvider(runner: mock, onboardingFilePath: "/nonexistent/onboarding.json")
+        let snap = await provider.fetchSnapshot()
+        #expect(snap.status == .active)
+        #expect(snap.groups.count == 1)
+    }
+
+    @Test("Transient agy timeout reports error instead of silently hiding as inactive")
+    func agyTimeoutReportsErrorNotInactive() async {
+        let mock = MockCommandRunner(
+            installedTools: ["agy"],
+            commandResponses: [
+                "agy usage --json": CommandResult(stdout: "", stderr: "", exitCode: 15, timedOut: true),
+                "agy login --status": CommandResult(stdout: "", stderr: "", exitCode: 15, timedOut: true)
+            ]
+        )
+        let provider = AntigravityProvider(runner: mock, onboardingFilePath: "/nonexistent/onboarding.json")
+        let snap = await provider.fetchSnapshot()
+        if case .error = snap.status {
+            // Expected transient error, NOT .inactive
+        } else {
+            Issue.record("Expected .error for timed-out agy, got \(snap.status)")
+        }
+    }
+
+    @Test("QuotaRefreshReconciler keeps last good active bars across transient errors and triggers fast retry")
+    func reconcilerRetainsLastGoodSnapshotThroughTransientErrors() {
+        let goodAgy = AgentQuotaSnapshot(
+            agent: .antigravity,
+            status: .active,
+            account: AccountInfo(email: "dev@example.com", accountType: "Google OAuth", planBadge: "Google AI"),
+            groups: [
+                QuotaGroup(id: "gemini", name: "Gemini Models", buckets: [
+                    QuotaBucket(id: "5h", title: "5h", windowKind: .shortTerm, remainingFraction: 0.72),
+                    QuotaBucket(id: "7d", title: "7d", windowKind: .weekly, remainingFraction: 0.91)
+                ])
+            ]
+        )
+        let errorAgy = AgentQuotaSnapshot(agent: .antigravity, status: .error(message: "agy usage timed out"))
+
+        // 1st transient timeout -> retain goodAgy & request fast retry
+        let r1 = QuotaRefreshReconciler.reconcile(previous: [goodAgy], fetched: [errorAgy], errorCounts: [:])
+        #expect(r1.snapshots.first?.status == .active)
+        #expect(r1.needsFastRetry == true)
+        #expect(r1.errorCounts[.antigravity] == 1)
+
+        // 2nd transient timeout -> still retain goodAgy & request fast retry
+        let r2 = QuotaRefreshReconciler.reconcile(previous: r1.snapshots, fetched: [errorAgy], errorCounts: r1.errorCounts)
+        #expect(r2.snapshots.first?.status == .active)
+        #expect(r2.needsFastRetry == true)
+        #expect(r2.errorCounts[.antigravity] == 2)
+
+        // 3rd consecutive failure -> surface persistent error
+        let r3 = QuotaRefreshReconciler.reconcile(previous: r2.snapshots, fetched: [errorAgy], errorCounts: r2.errorCounts)
+        if case .error = r3.snapshots.first?.status {
+            // Expected
+        } else {
+            Issue.record("Expected .error after 3 consecutive failures")
+        }
+        #expect(r3.needsFastRetry == false)
+
+        // Partial active response without email -> preserves previous account email
+        let partialActive = AgentQuotaSnapshot(
+            agent: .antigravity,
+            status: .active,
+            account: AccountInfo(email: nil, accountType: "Google OAuth", planBadge: nil),
+            groups: goodAgy.groups
+        )
+        let r4 = QuotaRefreshReconciler.reconcile(previous: [goodAgy], fetched: [partialActive], errorCounts: [.antigravity: 1])
+        #expect(r4.snapshots.first?.account?.email == "dev@example.com")
+        #expect(r4.errorCounts[.antigravity] == 0)
+        #expect(r4.needsFastRetry == false)
+    }
 }

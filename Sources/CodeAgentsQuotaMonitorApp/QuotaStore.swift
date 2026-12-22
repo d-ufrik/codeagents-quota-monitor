@@ -95,9 +95,11 @@ public final class QuotaStore {
     private let aggregator: QuotaAggregator
     private let updateService: GitHubUpdateService
     private var refreshTask: Task<Void, Never>?
+    private var fastRetryTask: Task<Void, Never>?
     private var updateTimerTask: Task<Void, Never>?
     private var readyExpiryTask: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
+    private var consecutiveErrorCounts: [AgentKind: Int] = [:]
 
     public init(
         aggregator: QuotaAggregator = QuotaAggregator(),
@@ -334,10 +336,32 @@ public final class QuotaStore {
         isRefreshing = true
         defer { isRefreshing = false }
 
+        fastRetryTask?.cancel()
+        fastRetryTask = nil
+
         let fetched = await aggregator.fetchAll()
-        reconcileAlertAndReadyState(with: fetched)
-        liveSnapshots = fetched
+        let reconciled = QuotaRefreshReconciler.reconcile(
+            previous: liveSnapshots,
+            fetched: fetched,
+            errorCounts: consecutiveErrorCounts
+        )
+        consecutiveErrorCounts = reconciled.errorCounts
+        reconcileAlertAndReadyState(with: reconciled.snapshots)
+        liveSnapshots = reconciled.snapshots
         lastUpdated = Date()
+
+        if reconciled.needsFastRetry {
+            scheduleFastRetry()
+        }
+    }
+
+    private func scheduleFastRetry() {
+        fastRetryTask?.cancel()
+        fastRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard !Task.isCancelled else { return }
+            await self?.refresh()
+        }
     }
 
     /// Tracks transitions between low/depleted (`≤ threshold` / `0%`) and recovered (`> threshold + 5%`)

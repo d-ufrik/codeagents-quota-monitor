@@ -15,9 +15,9 @@ This document is the single source of truth for any developer or AI agent taking
 - **Local installation:** `/Applications/codeagents-quota-monitor.app` (`v0.3.3`, Universal `arm64` + `x86_64`)
 - **Manual-install fallback copy:** `~/Downloads/codeagents-quota-monitor.app` (`v0.3.3`)
 - **Automated tests:** `28` tests across `6` Swift Testing suites (`swift test` — all passing)
-- **GitHub Actions CI/CD:**
-  - `.github/workflows/ci.yml` — runs `swift test` and verifies build on pushes/PRs to `main`.
-  - `.github/workflows/release.yml` — triggered on `v*` tags; runs tests, builds Universal `.app`, signs/notarizes (when Developer ID secrets are configured; falls back cleanly to ad-hoc Universal build otherwise), creates `.dmg`, `.zip`, `SHA256SUMS.txt`, regenerates `docs/announcement.html`, publishes GitHub Release, and stages `.app` in `~/Downloads/`. *(Note: GitHub's `macos-15` runners occasionally queue for several minutes due to capacity constraints.)*
+- **Build & Release Pipeline (100% Local — NO GitHub Actions):**
+  - **All** testing, Universal `.app` compilation, `.dmg`/`.zip` packaging, `SHA256SUMS.txt` generation, announcement poster rendering, `~/Downloads/` staging, and GitHub Release publishing are executed **locally** via `./scripts/release.sh --version <X.Y.Z> --publish`.
+  - Remote GitHub Actions workflows (`.github/workflows/`) were intentionally removed — **never** add or run build/release workflows on GitHub runners.
 - **Workspace note:** The active open-source git repo is `codeagents-quota-monitor/`. Any files in its parent prototype directory are legacy and superseded.
 
 ---
@@ -46,9 +46,6 @@ codeagents-quota-monitor/
 ├── README.md                                  # Public GitHub README (Install & Quick Start before Highlights)
 ├── CHANGELOG.md                               # Keep-a-Changelog release history
 ├── install.sh                                 # Public curl | sh YOLO installer
-├── .github/workflows/
-│   ├── ci.yml                                 # Push/PR unit test & build workflow
-│   └── release.yml                            # Tag-driven Universal release + poster workflow
 ├── Resources/
 │   ├── AppIcon.icns                           # Custom macOS app icon
 │   └── Entitlements.plist                     # Hardened Runtime entitlements
@@ -104,14 +101,15 @@ codeagents-quota-monitor/
 
 Every contributor or agent shipping changes **MUST** follow all of these rules:
 
-1. **Semantic Versioning (`major.minor.patch`)**:
+1. **100% Local Builds & Releases (NO GitHub Actions)**:
+   - **Never** run or create GitHub Actions workflows for tests, builds, or releases. Everything runs locally via `./scripts/release.sh --version <X.Y.Z> --publish` (which tests, builds Universal `.app`, packages `.dmg`/`.zip` + `SHA256SUMS.txt`, stages `~/Downloads/codeagents-quota-monitor.app`, and uploads directly via `gh release create`).
+2. **Semantic Versioning (`major.minor.patch`)**:
    - Bump according to change scope (`0.3.x` for fixes/small enhancements, `0.x.0` for major features).
-   - Keep the version in sync across **all 5 locations**:
+   - Keep the version in sync across **all 4 locations**:
      1. `Sources/QuotaMonitorCore/Services/UpdateService.swift` (`fallbackVersion`)
      2. `scripts/build-app.sh` (`VERSION:-...`)
      3. `scripts/release.sh` (`VERSION:-...`)
-     4. `.github/workflows/release.yml` (`default: "..."`)
-     5. `scripts/generate-announcement.py` (`--version` default)
+     4. `scripts/generate-announcement.py` (`--version` default)
    - Update `CHANGELOG.md` and regenerate `docs/announcement.html` via:
      ```bash
      python3 scripts/generate-announcement.py --version <VERSION> --repo d-ufrik/codeagents-quota-monitor
@@ -149,12 +147,12 @@ swift build --disable-sandbox && \
 ./.build/debug/codeagents-quota-monitor --render-docs-assets docs/images
 ```
 
-### Build Universal `.app` Bundle (`arm64` + `x86_64`)
+### Full Local Release & GitHub Publish (`.app` + `.dmg` + `.zip` + `SHA256SUMS.txt` + `~/Downloads/`)
 ```bash
 CLANG_MODULE_CACHE_PATH=/tmp/clang-module-cache \
 SWIFT_DRIVER_CACHE_PATH=/tmp/swift-cache \
 SWIFT_BUILD_FLAGS=--disable-sandbox \
-./scripts/build-app.sh --universal --version 0.3.3
+./scripts/release.sh --version 0.3.3 --publish
 ```
 
 ### Stage Fallback in `~/Downloads/` & Deploy Locally
@@ -173,13 +171,13 @@ open /Applications/codeagents-quota-monitor.app
 - **Avoid nested `.popover(...)` inside `NSPopover`**: A nested SwiftUI popover inside a transient `NSPopover` often dismisses the parent popover or clips at screen edges. Use inline animated cards (like the `(i)` Codex credit guide in `AgentCardView.swift`).
 - **Live relative timers**: `QuotaPopoverView` wraps its body in `TimelineView(.periodic(from: .now, by: 15))` so relative countdowns stay mathematically locked to wall-clock time across hours/days of uptime. Always pass `fixedNow` in headless screenshot previews.
 - **Transient CLI timeouts**: `agy usage --json` occasionally hits backend `context deadline exceeded` stalls (~1% of polls). `QuotaRefreshReconciler` preserves the last known good `.active` snapshot across up to 2 transient errors and schedules a 15s fast retry.
-- **No Apple Developer ID cert in local Keychain yet**: Local builds are ad-hoc signed; full Developer ID signing + Apple notarization activates automatically in `.github/workflows/release.yml` once the repository secrets documented in `docs/DISTRIBUTION.md` are configured.
+- **No Apple Developer ID cert in local Keychain yet**: Local builds are ad-hoc signed; once a Developer ID cert and `notarytool` profile are added to the local macOS Keychain, pass `--sign` and `--notary-profile` to `./scripts/release.sh` for signed + notarized releases (`docs/DISTRIBUTION.md`).
 
 ---
 
 ## 7. Potential Next Enhancements (Backlog)
 
-- Configure GitHub Actions Apple Developer ID & Notary secrets (`docs/DISTRIBUTION.md`) for notarized Gatekeeper-approved releases.
+- Install Apple Developer ID certificate + `notarytool` profile in local Keychain for signed/notarized local releases (`docs/DISTRIBUTION.md`).
 - Add an optional **Launch at Login** toggle (`SMAppService.mainApp`) in `SettingsInlineView.swift`.
 - Expand `ClaudeProvider.swift` with rolling quota parsing once the `claude` CLI exposes structured usage endpoints.
 - Support additional local coding agent providers using `docs/ADDING_PROVIDERS.md`.

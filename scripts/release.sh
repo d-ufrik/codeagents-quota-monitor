@@ -19,6 +19,7 @@ SIGNING_IDENTITY="${SIGNING_IDENTITY:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 UNIVERSAL=1
 SKIP_TESTS=0
+PUBLISH=0
 
 usage() {
   cat <<EOF
@@ -33,13 +34,11 @@ Options:
                               (or set NOTARY_PROFILE env var)
   --native-only               Build only current CPU architecture instead of Universal
   --skip-tests                Skip running 'swift test'
+  --publish                   Upload locally built artifacts directly to GitHub Releases via 'gh'
   -h, --help                  Show this help
 
-Example (Full signed + notarized Apple Developer release):
-  ./scripts/release.sh \\
-    --version 1.0.0 \\
-    --sign "Developer ID Application: Your Name (TEAMID1234)" \\
-    --notary-profile "codeagents-notary"
+Example (Full local build + GitHub Release publish):
+  ./scripts/release.sh --version 0.3.3 --publish
 EOF
 }
 
@@ -51,6 +50,7 @@ while [[ $# -gt 0 ]]; do
     --notary-profile) NOTARY_PROFILE="$2"; shift 2 ;;
     --native-only) UNIVERSAL=0; shift ;;
     --skip-tests) SKIP_TESTS=1; shift ;;
+    --publish) PUBLISH=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
   esac
@@ -166,3 +166,29 @@ echo ""
 echo "Release artifacts ready in $DIST_DIR:"
 ls -lh "$DMG_PATH" "$ZIP_PATH" "$ANNOUNCEMENT_PATH" "$DIST_DIR/SHA256SUMS.txt"
 cat "$DIST_DIR/SHA256SUMS.txt"
+
+if [[ "$PUBLISH" -eq 1 ]]; then
+  TAG="v$VERSION"
+  echo ""
+  echo "==> Publishing $TAG directly to GitHub Releases ($REPO) from local artifacts..."
+  if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+    gh release upload "$TAG" --repo "$REPO" --clobber \
+      "$DMG_PATH" \
+      "$ZIP_PATH" \
+      "$LATEST_DMG" \
+      "$LATEST_ZIP" \
+      "$ANNOUNCEMENT_PATH" \
+      "$DIST_DIR/SHA256SUMS.txt"
+  else
+    gh release create "$TAG" --repo "$REPO" \
+      --title "$DISPLAY_NAME $TAG" \
+      --generate-notes \
+      "$DMG_PATH" \
+      "$ZIP_PATH" \
+      "$LATEST_DMG" \
+      "$LATEST_ZIP" \
+      "$ANNOUNCEMENT_PATH" \
+      "$DIST_DIR/SHA256SUMS.txt"
+  fi
+  echo "Published GitHub Release $TAG cleanly from local build."
+fi

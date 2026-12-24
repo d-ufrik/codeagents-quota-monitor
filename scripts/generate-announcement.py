@@ -2,7 +2,7 @@
 """
 Generates the self-contained HTML launch/release announcement poster for codeagents-quota-monitor.
 Zero external dependencies: inline CSS, inline SVG glyphs, and base64-encoded Retina app screenshot.
-Used both locally and inside GitHub Actions CI/CD (.github/workflows/release.yml).
+Invoked directly or via scripts/release.sh during local builds.
 """
 import argparse
 import base64

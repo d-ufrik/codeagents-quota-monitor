@@ -54,21 +54,19 @@ What `./scripts/release.sh` does automatically:
 
 ---
 
-## 3. Automated Signed & Notarized GitHub Releases
+## 3. Publishing to GitHub Releases (Locally)
 
-The included workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) automatically builds, signs, notarizes, and attaches the Universal `.dmg`, `.zip`, and `SHA256SUMS.txt` whenever you push a version tag (e.g., `git tag v0.1.0 && git push origin v0.1.0`).
+Pass `--publish` to `./scripts/release.sh` to upload your locally built `.dmg`, `.zip`, latest aliases, `announcement.html`, and `SHA256SUMS.txt` directly to GitHub Releases via the `gh` CLI:
 
-### Required Repository Secrets
-Export your `Developer ID Application` certificate + private key from Keychain Access as a password-protected `.p12`, base64-encode it (`base64 -i dev_id.p12 | pbcopy`), and add these secrets in **GitHub → Settings → Secrets and variables → Actions**:
+```bash
+./scripts/release.sh \
+  --version 0.3.3 \
+  --sign "Developer ID Application: Your Name (TEAMID1234)" \
+  --notary-profile "codeagents-notary" \
+  --publish
+```
 
-| Secret | Description |
-| :--- | :--- |
-| `DEVELOPER_ID_CERT_P12_BASE64` | Base64-encoded `.p12` containing your `Developer ID Application` certificate + private key |
-| `DEVELOPER_ID_CERT_PASSWORD` | Password used when exporting the `.p12` file |
-| `DEVELOPER_ID_IDENTITY` | Exact identity string, e.g. `Developer ID Application: Your Name (TEAMID1234)` |
-| `APPLE_ID` | Your Apple Developer account email |
-| `APPLE_TEAM_ID` | 10-character Apple Developer Team ID |
-| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for `notarytool` |
+*(Omit `--sign` and `--notary-profile` to publish an ad-hoc Universal build.)*
 
 ---
 

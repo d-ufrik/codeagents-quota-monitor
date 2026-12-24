@@ -134,11 +134,11 @@ To build a signed, notarized Universal `.dmg` + `.zip` with your own Apple Devel
 ## Documentation
 
 - [**Building & Installation Guide**](./docs/BUILDING.md) — SwiftPM builds, Xcode project usage, `.app` bundling, Login Items, and troubleshooting.
-- [**Distribution Guide (Apple Developer ID & Notarization)**](./docs/DISTRIBUTION.md) — Universal (`arm64` + `x86_64`) builds, Hardened Runtime signing, `notarytool` stapling, `.dmg` packaging, and GitHub Actions Releases.
+- [**Distribution Guide (Apple Developer ID & Notarization)**](./docs/DISTRIBUTION.md) — Local Universal (`arm64` + `x86_64`) builds, Hardened Runtime signing, `notarytool` stapling, `.dmg` packaging, and local GitHub Release publishing.
 - [**Architecture Overview**](./docs/ARCHITECTURE.md) — Module layout, CLI/JSON-RPC integration contracts, concurrency model, and state management.
 - [**Menu Bar Icons & Alert Rules**](./docs/MENU_BAR_ICONS.md) — Deep dive into Single Icon vs Per-Agent modes, hover tooltips, remaining vs used semantics, and alert thresholds.
 - [**Adding a New Agent Provider**](./docs/ADDING_PROVIDERS.md) — Guide to implementing `AgentQuotaProvider` for additional local coding agents.
-- [**Announcement Poster**](./docs/announcement.html) — Self-contained HTML launch poster (automatically regenerated per release in CI/CD via `scripts/generate-announcement.py`).
+- [**Announcement Poster**](./docs/announcement.html) — Self-contained HTML launch poster generated locally via `scripts/generate-announcement.py`.
 - [**Contributing**](./CONTRIBUTING.md) · [**Changelog**](./CHANGELOG.md)
 
 ---

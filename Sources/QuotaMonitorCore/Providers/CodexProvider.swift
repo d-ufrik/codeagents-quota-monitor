@@ -104,6 +104,14 @@ public final class CodexProvider: AgentQuotaProvider, Sendable {
 
         struct ResetCreditsSummaryDTO: Decodable {
             let availableCount: Int
+            let credits: [ResetCreditItemDTO]?
+        }
+
+        struct ResetCreditItemDTO: Decodable {
+            let status: String?
+            let title: String?
+            let description: String?
+            let expiresAt: Int64?
         }
     }
 
@@ -195,10 +203,33 @@ public final class CodexProvider: AgentQuotaProvider, Sendable {
         }
 
         let bonusBadge: String?
-        if let creditCount = rateResp?.result?.rateLimitResetCredits?.availableCount, creditCount > 0 {
-            bonusBadge = creditCount == 1 ? "1 free reset credit" : "\(creditCount) free reset credits"
+        let bonusInfo: BonusCreditInfo?
+        if let resetCredits = rateResp?.result?.rateLimitResetCredits, resetCredits.availableCount > 0 {
+            let creditCount = resetCredits.availableCount
+            let label = creditCount == 1 ? "1 free reset credit" : "\(creditCount) free reset credits"
+            let availableItems = (resetCredits.credits ?? []).filter { item in
+                item.status == nil || item.status?.lowercased() == "available"
+            }
+            let primaryTitle = availableItems.first?.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedTitle = (primaryTitle?.isEmpty == false ? primaryTitle! : "Full reset (Weekly + 5 hr)")
+            let earliestExpiry = availableItems
+                .compactMap(\.expiresAt)
+                .min()
+                .map { Date(timeIntervalSince1970: TimeInterval($0)) }
+
+            bonusBadge = label
+            bonusInfo = BonusCreditInfo(
+                label: label,
+                title: resolvedTitle,
+                summary: "Instantly restores your 5h and Weekly Codex limits back to 100% when you hit a cap.",
+                howToUse: "Run /usage in Codex CLI → Redeem reset, or redeem in Codex Usage settings.",
+                expiresAt: earliestExpiry,
+                actionURL: URL(string: "https://chatgpt.com/codex/settings/usage"),
+                actionLabel: "Open Usage Settings"
+            )
         } else {
             bonusBadge = nil
+            bonusInfo = nil
         }
 
         if groups.isEmpty {
@@ -207,14 +238,16 @@ public final class CodexProvider: AgentQuotaProvider, Sendable {
                     agent: .codex,
                     status: .inactive(reason: "API key billing (no rolling quota windows)"),
                     account: accountInfo,
-                    bonusBadge: bonusBadge
+                    bonusBadge: bonusBadge,
+                    bonusInfo: bonusInfo
                 )
             }
             return AgentQuotaSnapshot(
                 agent: .codex,
                 status: .inactive(reason: "No rate limit windows reported"),
                 account: accountInfo,
-                bonusBadge: bonusBadge
+                bonusBadge: bonusBadge,
+                bonusInfo: bonusInfo
             )
         }
 
@@ -223,7 +256,8 @@ public final class CodexProvider: AgentQuotaProvider, Sendable {
             status: .active,
             account: accountInfo,
             groups: groups,
-            bonusBadge: bonusBadge
+            bonusBadge: bonusBadge,
+            bonusInfo: bonusInfo
         )
     }
 

@@ -546,6 +546,7 @@ public final class QuotaStore {
                 account: snap.account,
                 groups: updatedGroups,
                 bonusBadge: snap.bonusBadge,
+                bonusInfo: snap.bonusInfo,
                 fetchedAt: snap.fetchedAt
             )
         }

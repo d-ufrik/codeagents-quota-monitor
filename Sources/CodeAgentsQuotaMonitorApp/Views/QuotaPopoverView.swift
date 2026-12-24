@@ -6,6 +6,8 @@ struct QuotaPopoverView: View {
     @Bindable var store: QuotaStore
     /// Optional fixed clock used only by headless preview rendering; nil uses live wall-clock time.
     var fixedNow: Date? = nil
+    /// Used only by headless preview rendering to verify the expanded bonus credit info card.
+    var expandBonusInfoForPreview: Bool = false
     @State private var showingSettings = false
 
     private var summary: AggregatedQuotaSummary {
@@ -58,7 +60,8 @@ struct QuotaPopoverView: View {
                                 criticalThreshold: store.criticalThresholdFraction,
                                 now: now,
                                 isWatchingForReady: { store.isWatchingForReady(alertID: $0) },
-                                onToggleWatchForReady: { store.toggleWatchForReady(alertID: $0) }
+                                onToggleWatchForReady: { store.toggleWatchForReady(alertID: $0) },
+                                initialShowBonusInfo: expandBonusInfoForPreview
                             )
                         }
                     }

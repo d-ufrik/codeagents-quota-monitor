@@ -26,6 +26,10 @@ enum PreviewSnapshotRenderer {
             framedPopover(store: normalStore, colorScheme: .dark, now: now),
             to: "\(outputDirectory)/popover-overview.png"
         )
+        renderView(
+            framedPopover(store: normalStore, colorScheme: .dark, now: now, expandBonusInfo: true),
+            to: "\(outputDirectory)/popover-bonus-info.png"
+        )
 
         // 2. Light Mode Popover
         renderView(
@@ -224,6 +228,15 @@ enum PreviewSnapshotRenderer {
                 )
             ],
             bonusBadge: "1 free reset credit",
+            bonusInfo: BonusCreditInfo(
+                label: "1 free reset credit",
+                title: "Full reset (Weekly + 5 hr)",
+                summary: "Instantly restores your 5h and Weekly Codex limits back to 100% when you hit a cap.",
+                howToUse: "Run /usage in Codex CLI → Redeem reset, or redeem in Codex Usage settings.",
+                expiresAt: now.addingTimeInterval(5 * 24 * 3600),
+                actionURL: URL(string: "https://chatgpt.com/codex/settings/usage"),
+                actionLabel: "Open Usage Settings"
+            ),
             fetchedAt: now
         )
 
@@ -241,7 +254,12 @@ enum PreviewSnapshotRenderer {
         return [agy, codex, claude]
     }
 
-    private static func framedPopover(store: QuotaStore, colorScheme: ColorScheme, now: Date) -> some View {
+    private static func framedPopover(
+        store: QuotaStore,
+        colorScheme: ColorScheme,
+        now: Date,
+        expandBonusInfo: Bool = false
+    ) -> some View {
         let bg = colorScheme == .dark
             ? Color(red: 0.12, green: 0.13, blue: 0.15)
             : Color(red: 0.96, green: 0.96, blue: 0.97)
@@ -249,7 +267,7 @@ enum PreviewSnapshotRenderer {
             ? Color(red: 0.07, green: 0.08, blue: 0.09)
             : Color(red: 0.87, green: 0.89, blue: 0.92)
 
-        return QuotaPopoverView(store: store, fixedNow: now)
+        return QuotaPopoverView(store: store, fixedNow: now, expandBonusInfoForPreview: expandBonusInfo)
             .background(bg)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(

@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.3.3] - 2026-12-24
+
+### Added
+- **Codex Free Reset Credit Info (`(i)`) & Expiration Details**: Added a clickable **`(i)`** info button beside Codex's **free reset credit** badge (with hover tooltip and expandable inline guide) explaining what the credit does, its exact title and expiration date from `codex app-server` (`Full reset (Weekly + 5 hr)` · `Expires <Date>`), how to redeem it (`/usage` → **Redeem reset** in Codex CLI), and a 1-click **Open Usage Settings ↗** link straight to `chatgpt.com/codex/settings/usage`.
+
 ## [0.3.2] - 2026-12-21
 
 ### Fixed

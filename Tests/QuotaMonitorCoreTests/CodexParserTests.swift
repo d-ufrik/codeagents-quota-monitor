@@ -11,7 +11,7 @@ struct CodexParserTests {
         """.data(using: .utf8)
 
         let rateLimitsJSON = """
-        {"id":3,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1797732734},"secondary":{"usedPercent":1,"windowDurationMins":10080,"resetsAt":1798173403},"planType":"plus"},"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1797732734},"secondary":{"usedPercent":1,"windowDurationMins":10080,"resetsAt":1798173403},"planType":"plus"}},"rateLimitResetCredits":{"availableCount":1}}}
+        {"id":3,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1797732734},"secondary":{"usedPercent":1,"windowDurationMins":10080,"resetsAt":1798173403},"planType":"plus"},"rateLimitsByLimitId":{"codex":{"limitId":"codex","primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1797732734},"secondary":{"usedPercent":1,"windowDurationMins":10080,"resetsAt":1798173403},"planType":"plus"}},"rateLimitResetCredits":{"availableCount":1,"credits":[{"status":"available","title":"Full reset (Weekly + 5 hr)","expiresAt":1798262690}]}}}
         """.data(using: .utf8)
 
         let configJSON = """
@@ -30,6 +30,10 @@ struct CodexParserTests {
         #expect(snapshot.account?.planBadge == "Plus")
         #expect(snapshot.account?.detailNote == "GPT-6-Luna (reasoning high)")
         #expect(snapshot.bonusBadge == "1 free reset credit")
+        #expect(snapshot.bonusInfo?.title == "Full reset (Weekly + 5 hr)")
+        #expect(snapshot.bonusInfo?.expiresAt == Date(timeIntervalSince1970: 1798262690))
+        #expect(snapshot.bonusInfo?.howToUse.contains("/usage") == true)
+        #expect(snapshot.bonusInfo?.actionURL?.absoluteString == "https://chatgpt.com/codex/settings/usage")
 
         #expect(snapshot.groups.count == 1)
         let buckets = snapshot.groups[0].buckets

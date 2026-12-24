@@ -8,6 +8,23 @@ struct AgentCardView: View {
     let now: Date
     var isWatchingForReady: (String) -> Bool = { _ in false }
     var onToggleWatchForReady: ((String) -> Void)? = nil
+    @State private var showingBonusInfo: Bool
+
+    init(
+        snapshot: AgentQuotaSnapshot,
+        criticalThreshold: Double,
+        now: Date,
+        isWatchingForReady: @escaping (String) -> Bool = { _ in false },
+        onToggleWatchForReady: ((String) -> Void)? = nil,
+        initialShowBonusInfo: Bool = false
+    ) {
+        self.snapshot = snapshot
+        self.criticalThreshold = criticalThreshold
+        self.now = now
+        self.isWatchingForReady = isWatchingForReady
+        self.onToggleWatchForReady = onToggleWatchForReady
+        self._showingBonusInfo = State(initialValue: initialShowBonusInfo)
+    }
 
     private var accentColor: Color {
         switch snapshot.agent {
@@ -41,16 +58,7 @@ struct AgentCardView: View {
                 }
 
                 if let bonus = snapshot.bonusBadge {
-                    HStack(spacing: 5) {
-                        Image(systemName: "gift.fill")
-                            .font(.system(size: 9.5))
-                        Text(bonus)
-                            .font(.system(size: 10.5, weight: .medium))
-                    }
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(Color.green.opacity(0.12), in: Capsule())
+                    bonusCreditSection(label: bonus, info: snapshot.bonusInfo)
                 }
 
             case .inactive(let reason):
@@ -258,5 +266,113 @@ struct AgentCardView: View {
             }
         }
         .padding(.top, snapshot.groups.count > 1 ? 2 : 0)
+    }
+
+    @ViewBuilder
+    private func bonusCreditSection(label: String, info: BonusCreditInfo?) -> some View {
+        let resolvedInfo = info ?? BonusCreditInfo(
+            label: label,
+            title: "Free Quota Reset Credit",
+            summary: "Instantly restores your 5h and Weekly limits back to 100% when redeemed.",
+            howToUse: "Run /usage in Codex CLI → Redeem reset, or open Usage settings."
+        )
+
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        showingBonusInfo.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "gift.fill")
+                            .font(.system(size: 9.5))
+                        Text(label)
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .foregroundStyle(.green)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color.green.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        showingBonusInfo.toggle()
+                    }
+                } label: {
+                    Image(systemName: showingBonusInfo ? "info.circle.fill" : "info.circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(showingBonusInfo ? .green : .secondary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("\(resolvedInfo.title) — \(resolvedInfo.howToUse)")
+            }
+
+            if showingBonusInfo {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text(resolvedInfo.title)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.primary)
+                        Spacer(minLength: 4)
+                        if let expiresAt = resolvedInfo.expiresAt {
+                            Text(expiryText(for: expiresAt))
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(.orange)
+                        }
+                    }
+
+                    Text(resolvedInfo.summary)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(resolvedInfo.howToUse)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if let url = resolvedInfo.actionURL {
+                        Button {
+                            NSWorkspace.shared.open(url)
+                        } label: {
+                            HStack(spacing: 3.5) {
+                                Text(resolvedInfo.actionLabel ?? "Open Usage Settings")
+                                    .font(.system(size: 10, weight: .semibold))
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 8.5, weight: .bold))
+                            }
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3.5)
+                            .background(Color.green.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.top, 1)
+                    }
+                }
+                .padding(8.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                        .fill(Color.green.opacity(0.07))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                        .stroke(Color.green.opacity(0.24), lineWidth: 0.85)
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private func expiryText(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "MMM d"
+        return "Expires \(formatter.string(from: date))"
     }
 }

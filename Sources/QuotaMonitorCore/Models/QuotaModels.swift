@@ -248,6 +248,35 @@ public enum AgentStatus: Codable, Sendable, Equatable {
     }
 }
 
+/// Metadata for a bonus quota perk such as Codex's banked free reset credits.
+public struct BonusCreditInfo: Codable, Sendable, Equatable {
+    public let label: String             // e.g. "1 free reset credit"
+    public let title: String             // e.g. "Full reset (Weekly + 5 hr)"
+    public let summary: String           // Short explanation of what the credit does
+    public let howToUse: String          // Concise instructions on how to redeem it
+    public let expiresAt: Date?          // Nearest expiration timestamp, if provided by the CLI
+    public let actionURL: URL?           // Direct official settings URL to redeem/manage
+    public let actionLabel: String?      // e.g. "Open Usage Settings"
+
+    public init(
+        label: String,
+        title: String,
+        summary: String,
+        howToUse: String,
+        expiresAt: Date? = nil,
+        actionURL: URL? = nil,
+        actionLabel: String? = nil
+    ) {
+        self.label = label
+        self.title = title
+        self.summary = summary
+        self.howToUse = howToUse
+        self.expiresAt = expiresAt
+        self.actionURL = actionURL
+        self.actionLabel = actionLabel
+    }
+}
+
 /// Complete point-in-time snapshot for one coding agent.
 public struct AgentQuotaSnapshot: Codable, Sendable, Equatable, Identifiable {
     public let agent: AgentKind
@@ -255,6 +284,7 @@ public struct AgentQuotaSnapshot: Codable, Sendable, Equatable, Identifiable {
     public let account: AccountInfo?
     public let groups: [QuotaGroup]
     public let bonusBadge: String?       // e.g. "1 free reset credit"
+    public let bonusInfo: BonusCreditInfo?
     public let fetchedAt: Date
 
     public var id: AgentKind { agent }
@@ -265,13 +295,15 @@ public struct AgentQuotaSnapshot: Codable, Sendable, Equatable, Identifiable {
         account: AccountInfo? = nil,
         groups: [QuotaGroup] = [],
         bonusBadge: String? = nil,
+        bonusInfo: BonusCreditInfo? = nil,
         fetchedAt: Date = Date()
     ) {
         self.agent = agent
         self.status = status
         self.account = account
         self.groups = groups
-        self.bonusBadge = bonusBadge
+        self.bonusBadge = bonusBadge ?? bonusInfo?.label
+        self.bonusInfo = bonusInfo
         self.fetchedAt = fetchedAt
     }
 

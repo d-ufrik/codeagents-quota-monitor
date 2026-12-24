@@ -84,6 +84,7 @@ public enum QuotaRefreshReconciler {
                             account: prevAccount,
                             groups: snap.groups,
                             bonusBadge: snap.bonusBadge,
+                            bonusInfo: snap.bonusInfo,
                             fetchedAt: snap.fetchedAt
                         )
                     )

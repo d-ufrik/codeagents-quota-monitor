@@ -19,6 +19,7 @@ enum PreviewSnapshotRenderer {
         let normalStore = QuotaStore(aggregator: aggregator, startPolling: false)
         normalStore.liveSnapshots = demoSnapshots
         normalStore.lastUpdated = now
+        normalStore.nextUpdateAt = now.addingTimeInterval(180)
         normalStore.showInactiveAgents = true
         normalStore.simulationMode = .off
 

@@ -321,4 +321,32 @@ struct QuotaAlertAndIconTests {
         #expect(expired.readyNotifications.isEmpty)
         #expect(MenuBarIconRenderer.describe(summary: expired, style: .singleIcon).isTemplate == true)
     }
+
+    @Test("Formats footer status with updated-ago and next update wall-clock time")
+    func updatedStatusWithNextUpdate() {
+        var comps = DateComponents()
+        comps.year = 2026
+        comps.month = 12
+        comps.day = 24
+        comps.hour = 19
+        comps.minute = 10
+        comps.second = 0
+        let now = Calendar.current.date(from: comps)!
+        let twoMinsAgo = now.addingTimeInterval(-120)
+        let inOneMin = now.addingTimeInterval(60)
+
+        let combined = QuotaFormatting.updatedStatusString(
+            lastUpdated: twoMinsAgo,
+            nextUpdate: inOneMin,
+            now: now
+        )
+        #expect(combined == "Updated 2m ago · next update at: 19:11")
+
+        let withoutNext = QuotaFormatting.updatedStatusString(
+            lastUpdated: twoMinsAgo,
+            nextUpdate: nil,
+            now: now
+        )
+        #expect(withoutNext == "Updated 2m ago")
+    }
 }

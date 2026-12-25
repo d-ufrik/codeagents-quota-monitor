@@ -1,7 +1,7 @@
 # Project Handoff — `codeagents-quota-monitor`
 
 > **Last Updated:** 2026-12-24  
-> **Current Version:** `v0.3.3`  
+> **Current Version:** `v0.3.4`  
 > **Repository:** `https://github.com/d-ufrik/codeagents-quota-monitor` (MIT License, Open Source)  
 > **Platform:** macOS 14.0+ (Sonoma+), Swift 6, SwiftUI + AppKit (`NSStatusItem` + `NSPopover`, `LSUIElement = true`)
 
@@ -11,10 +11,10 @@ This document is the single source of truth for any developer or AI agent taking
 
 ## 1. Current State Snapshot
 
-- **Latest release tag & `main`:** `v0.3.3`
-- **Local installation:** `/Applications/codeagents-quota-monitor.app` (`v0.3.3`, Universal `arm64` + `x86_64`)
-- **Manual-install fallback copy:** `~/Downloads/codeagents-quota-monitor.app` (`v0.3.3`)
-- **Automated tests:** `28` tests across `6` Swift Testing suites (`swift test` — all passing)
+- **Latest release tag & `main`:** `v0.3.4`
+- **Local installation:** `/Applications/codeagents-quota-monitor.app` (`v0.3.4`, Universal `arm64` + `x86_64`)
+- **Manual-install fallback copy:** `~/Downloads/codeagents-quota-monitor.app` (`v0.3.4`)
+- **Automated tests:** `29` tests across `6` Swift Testing suites (`swift test` — all passing)
 - **Build & Release Pipeline (100% Local — NO GitHub Actions):**
   - **All** testing, Universal `.app` compilation, `.dmg`/`.zip` packaging, `SHA256SUMS.txt` generation, announcement poster rendering, `~/Downloads/` staging, and GitHub Release publishing are executed **locally** via `./scripts/release.sh --version <X.Y.Z> --publish`.
   - Remote GitHub Actions workflows (`.github/workflows/`) were intentionally removed — **never** add or run build/release workflows on GitHub runners.
@@ -33,6 +33,7 @@ This document is the single source of truth for any developer or AI agent taking
 | **`v0.3.1`** | 2026-12-20 | Green `✓ Ready` menu bar capsule clears immediately on the first click (returning to live bars while showing the green summary once inside the opened popover and clearing on `popoverDidClose`) and auto-expires after **15 minutes** if never clicked. |
 | **`v0.3.2`** | 2026-12-21 | Added `QuotaRefreshReconciler` stale-while-error retention (keeps last known good active bars + cached email across up to 2 consecutive transient CLI/network timeouts and auto-retries in **15 seconds**), plus hardened `AntigravityProvider` so transient `agy login --status` timeouts or non-`SUCCESS` JSON never silently hide Antigravity as `.inactive`. |
 | **`v0.3.3`** | 2026-12-24 | Parsed full Codex `rateLimitResetCredits.credits` metadata (`title`, `expiresAt`) into `BonusCreditInfo`, added a clickable **`(i)`** info button + hover tooltip + expandable inline guide beside Codex's `1 free reset credit` badge with expiration date, `/usage` → **Redeem reset** instructions, and direct `Open Usage Settings ↗` link. |
+| **`v0.3.4`** | 2026-12-24 | Added `nextUpdateAt` tracking in `QuotaStore` and `QuotaFormatting.updatedStatusString(...)` so the popover footer shows `Updated Xm ago · next update at: HH:mm` (including 15s fast retries). |
 
 ---
 
@@ -152,7 +153,7 @@ swift build --disable-sandbox && \
 CLANG_MODULE_CACHE_PATH=/tmp/clang-module-cache \
 SWIFT_DRIVER_CACHE_PATH=/tmp/swift-cache \
 SWIFT_BUILD_FLAGS=--disable-sandbox \
-./scripts/release.sh --version 0.3.3 --publish
+./scripts/release.sh --version 0.3.4 --publish
 ```
 
 ### Stage Fallback in `~/Downloads/` & Deploy Locally

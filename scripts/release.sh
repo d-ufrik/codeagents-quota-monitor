@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXECUTABLE_NAME="codeagents-quota-monitor"
 DISPLAY_NAME="CodeAgents Quota Monitor"
-VERSION="${VERSION:-0.3.3}"
+VERSION="${VERSION:-0.3.4}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
 REPO="${REPO:-d-ufrik/codeagents-quota-monitor}"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:-}"

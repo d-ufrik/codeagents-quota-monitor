@@ -27,6 +27,7 @@ public final class QuotaStore {
     public var liveSnapshots: [AgentQuotaSnapshot] = []
     public var isRefreshing: Bool = false
     public var lastUpdated: Date?
+    public var nextUpdateAt: Date?
     public var simulationMode: PreviewAlertSimulation = .off
     public var updateState: UpdateUIState = .idle
 
@@ -346,17 +347,21 @@ public final class QuotaStore {
             errorCounts: consecutiveErrorCounts
         )
         consecutiveErrorCounts = reconciled.errorCounts
-        reconcileAlertAndReadyState(with: reconciled.snapshots)
+        let now = Date()
+        reconcileAlertAndReadyState(with: reconciled.snapshots, now: now)
         liveSnapshots = reconciled.snapshots
-        lastUpdated = Date()
+        lastUpdated = now
 
         if reconciled.needsFastRetry {
-            scheduleFastRetry()
+            scheduleFastRetry(from: now)
+        } else if nextUpdateAt == nil || (nextUpdateAt ?? now) <= now {
+            nextUpdateAt = now.addingTimeInterval(TimeInterval(max(30, refreshIntervalSeconds)))
         }
     }
 
-    private func scheduleFastRetry() {
+    private func scheduleFastRetry(from now: Date = Date()) {
         fastRetryTask?.cancel()
+        nextUpdateAt = now.addingTimeInterval(15)
         fastRetryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(15))
             guard !Task.isCancelled else { return }
@@ -468,8 +473,10 @@ public final class QuotaStore {
     private func restartTimer() {
         refreshTask?.cancel()
         let interval = max(30, refreshIntervalSeconds)
+        nextUpdateAt = Date().addingTimeInterval(TimeInterval(interval))
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
+                self?.nextUpdateAt = Date().addingTimeInterval(TimeInterval(interval))
                 try? await Task.sleep(for: .seconds(interval))
                 guard !Task.isCancelled else { break }
                 await self?.refresh()

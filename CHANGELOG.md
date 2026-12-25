@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.3.4] - 2026-12-24
+
+### Added
+- **Next Scheduled Update Time in Footer**: The popover footer now displays when the next automatic refresh will run right beside the last-updated label (e.g., `Updated 2m ago · next update at: 19:13`), including 15-second fast retries after transient CLI errors.
+
 ## [0.3.3] - 2026-12-24
 
 ### Added

@@ -555,9 +555,10 @@ struct QuotaPopoverView: View {
 
     private func footerBar(now: Date) -> some View {
         HStack {
-            Text(QuotaFormatting.updatedAgoString(since: store.lastUpdated, now: now))
+            Text(QuotaFormatting.updatedStatusString(lastUpdated: store.lastUpdated, nextUpdate: store.nextUpdateAt, now: now))
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
+                .lineLimit(1)
 
             Spacer()
 

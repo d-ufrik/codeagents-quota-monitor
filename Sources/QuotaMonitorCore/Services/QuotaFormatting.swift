@@ -72,6 +72,26 @@ public enum QuotaFormatting {
         return "Updated \(hours)h ago"
     }
 
+    public static func nextUpdateString(at date: Date?) -> String? {
+        guard let date else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm"
+        return "next update at: \(formatter.string(from: date))"
+    }
+
+    public static func updatedStatusString(
+        lastUpdated: Date?,
+        nextUpdate: Date?,
+        now: Date = Date()
+    ) -> String {
+        let base = updatedAgoString(since: lastUpdated, now: now)
+        guard let next = nextUpdateString(at: nextUpdate) else {
+            return base
+        }
+        return "\(base) · \(next)"
+    }
+
     /// Builds a concise, multi-line rollover tooltip string for the macOS menu bar icon.
     public static func menuBarTooltip(
         snapshots: [AgentQuotaSnapshot],

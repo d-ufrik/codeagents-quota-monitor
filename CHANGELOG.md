@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.4.0] - 2026-12-28
+
+### Added
+- **Surprise Early Quota Reset Monitor (`✦ Reset!`)**: Automatically detects when a provider grants an unscheduled full quota reset before its scheduled expiration (e.g., jumping ≥ 20% back to ≥ 90% with ≥ 10 minutes left on the previous reset clock). Surfaces a distinct teal sparkle capsule in the menu bar (`✦ CDX 5h Reset!`, clears on first click or after 15 minutes), a **`Surprise Quota Reset!`** banner in the popover showing `prev% → new%`, tooltip support, and a Preferences toggle (**Notify on surprise early quota resets**, enabled by default).
+
 ## [0.3.4] - 2026-12-24
 
 ### Added

@@ -94,6 +94,18 @@ struct SettingsInlineView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                VStack(alignment: .leading, spacing: 3) {
+                    Toggle(isOn: $store.notifyOnEarlyResets) {
+                        Text("Notify on surprise early quota resets")
+                            .font(.system(size: 11.5))
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    Text("Detects when a provider grants an unscheduled full reset before expiration and highlights it in the menu bar.")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                }
+
                 Toggle(isOn: $store.showInactiveAgents) {
                     Text("Show inactive agents in popover")
                         .font(.system(size: 11.5))

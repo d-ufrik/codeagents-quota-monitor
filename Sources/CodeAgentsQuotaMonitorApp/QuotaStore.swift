@@ -53,6 +53,9 @@ public final class QuotaStore {
     /// Bucket IDs known to be low or depleted on the most recent live poll.
     private var previouslyLowOrDepletedIDs: Set<String> = []
 
+    /// Last observed fraction & reset timestamp per bucket for surprise early-reset detection.
+    private var previousBucketObservations: [String: QuotaBucketObservation] = [:]
+
     public let currentVersion: SemanticVersion
 
     public var refreshIntervalSeconds: Int {
@@ -83,6 +86,12 @@ public final class QuotaStore {
     public var autoNotifyWhenReady: Bool {
         didSet {
             UserDefaults.standard.set(autoNotifyWhenReady, forKey: "CodeAgentsQuotaMonitor.autoNotifyWhenReady")
+        }
+    }
+
+    public var notifyOnEarlyResets: Bool {
+        didSet {
+            UserDefaults.standard.set(notifyOnEarlyResets, forKey: "CodeAgentsQuotaMonitor.notifyOnEarlyResets")
         }
     }
 
@@ -136,6 +145,12 @@ public final class QuotaStore {
             self.autoNotifyWhenReady = UserDefaults.standard.bool(forKey: "CodeAgentsQuotaMonitor.autoNotifyWhenReady")
         } else {
             self.autoNotifyWhenReady = true
+        }
+
+        if UserDefaults.standard.object(forKey: "CodeAgentsQuotaMonitor.notifyOnEarlyResets") != nil {
+            self.notifyOnEarlyResets = UserDefaults.standard.bool(forKey: "CodeAgentsQuotaMonitor.notifyOnEarlyResets")
+        } else {
+            self.notifyOnEarlyResets = true
         }
 
         if let savedWatched = UserDefaults.standard.stringArray(forKey: "CodeAgentsQuotaMonitor.watchedForReadyIDs") {
@@ -370,11 +385,13 @@ public final class QuotaStore {
     }
 
     /// Tracks transitions between low/depleted (`≤ threshold` / `0%`) and recovered (`> threshold + 5%`)
-    /// so watched buckets trigger a green "Ready" notification and stale dismissals reset automatically.
+    /// so watched buckets trigger a green "Ready" notification, stale dismissals reset automatically,
+    /// and unscheduled mid-day full resets trigger a "Surprise Quota Reset!" notification.
     public func reconcileAlertAndReadyState(with snapshots: [AgentQuotaSnapshot], now: Date = Date()) {
         pruneExpiredReadyNotifications(now: now)
         let recoveryThreshold = min(0.95, criticalThresholdFraction + 0.05)
         var currentLowOrDepletedIDs: Set<String> = []
+        var nextObservations: [String: QuotaBucketObservation] = previousBucketObservations
 
         for snap in snapshots where snap.status.isActive {
             let badge = snap.account?.planBadge ?? snap.account?.accountType ?? snap.agent.displayName
@@ -382,6 +399,18 @@ public final class QuotaStore {
                 for bucket in group.buckets {
                     let alertID = QuotaAlertItem.makeID(agent: snap.agent, groupName: group.name, bucketID: bucket.id)
                     let sev = bucket.severity(criticalThreshold: criticalThresholdFraction)
+                    let previousObs = previousBucketObservations[alertID]
+
+                    let detectedEarlyReset: Bool
+                    if notifyOnEarlyResets, let previousObs {
+                        detectedEarlyReset = EarlyResetDetector.isSurpriseEarlyReset(
+                            previous: previousObs,
+                            currentRemainingFraction: bucket.remainingFraction,
+                            now: now
+                        )
+                    } else {
+                        detectedEarlyReset = false
+                    }
 
                     if sev == .critical {
                         currentLowOrDepletedIDs.insert(alertID)
@@ -391,14 +420,14 @@ public final class QuotaStore {
                         if bucket.isDepleted && autoNotifyWhenReady && !manuallyUnwatchedIDs.contains(alertID) {
                             watchedForReadyIDs.insert(alertID)
                         }
-                    } else if bucket.remainingFraction > recoveryThreshold {
+                    } else if bucket.remainingFraction > recoveryThreshold || detectedEarlyReset {
                         // Bucket has recovered: reset dismissals & opt-outs for next cycle
                         dismissedAlertIDs.remove(alertID)
                         dismissedDepletedBannerIDs.remove(alertID)
                         manuallyUnwatchedIDs.remove(alertID)
 
-                        // If the user (or auto-watch) was watching this bucket, surface green Ready notification!
-                        if watchedForReadyIDs.remove(alertID) != nil {
+                        let wasWatched = watchedForReadyIDs.remove(alertID) != nil
+                        if wasWatched || detectedEarlyReset {
                             let readyItem = QuotaReadyItem(
                                 id: alertID,
                                 agent: snap.agent,
@@ -406,17 +435,25 @@ public final class QuotaStore {
                                 groupName: group.name,
                                 windowKind: bucket.windowKind,
                                 remainingFraction: bucket.remainingFraction,
-                                readyAt: now
+                                readyAt: now,
+                                isEarlyReset: detectedEarlyReset,
+                                previousFraction: previousObs?.remainingFraction
                             )
                             readyNotifications.removeAll { $0.id == alertID }
                             readyNotifications.append(readyItem)
                         }
                     }
+
+                    nextObservations[alertID] = QuotaBucketObservation(
+                        remainingFraction: bucket.remainingFraction,
+                        resetAt: bucket.resetAt
+                    )
                 }
             }
         }
 
         previouslyLowOrDepletedIDs = currentLowOrDepletedIDs
+        previousBucketObservations = nextObservations
         scheduleReadyNotificationExpiry(now: now)
     }
 

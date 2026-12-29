@@ -349,4 +349,54 @@ struct QuotaAlertAndIconTests {
         )
         #expect(withoutNext == "Updated 2m ago")
     }
+
+    @Test("Detects surprise early full resets before scheduled expiration and renders sparkle capsule")
+    func surpriseEarlyResetDetectionAndCapsule() {
+        let now = Date(timeIntervalSince1970: 1_766_900_000)
+        let twoHoursLater = now.addingTimeInterval(2 * 3600)
+        let fiveMinsLater = now.addingTimeInterval(5 * 60)
+        let fiveMinsAgo = now.addingTimeInterval(-5 * 60)
+
+        // 1. Mid-day jump 34% -> 100% with 2h remaining before expiration => surprise early reset!
+        let prevLow = QuotaBucketObservation(remainingFraction: 0.34, resetAt: twoHoursLater)
+        #expect(EarlyResetDetector.isSurpriseEarlyReset(previous: prevLow, currentRemainingFraction: 1.0, now: now) == true)
+
+        // 2. Small fluctuation 78% -> 82% => NOT a full reset
+        let prevMid = QuotaBucketObservation(remainingFraction: 0.78, resetAt: twoHoursLater)
+        #expect(EarlyResetDetector.isSurpriseEarlyReset(previous: prevMid, currentRemainingFraction: 0.82, now: now) == false)
+
+        // 3. Normal reset near or after expiration => NOT a surprise early reset
+        let prevDueSoon = QuotaBucketObservation(remainingFraction: 0.34, resetAt: fiveMinsLater)
+        #expect(EarlyResetDetector.isSurpriseEarlyReset(previous: prevDueSoon, currentRemainingFraction: 1.0, now: now) == false)
+        let prevExpired = QuotaBucketObservation(remainingFraction: 0.34, resetAt: fiveMinsAgo)
+        #expect(EarlyResetDetector.isSurpriseEarlyReset(previous: prevExpired, currentRemainingFraction: 1.0, now: now) == false)
+
+        // 4. Menu bar capsule & tooltip format
+        let snapshots = [
+            makeSnapshot(agent: .antigravity, accountType: "Google OAuth", plan: "Google AI", shortTerm: 1.0, weekly: 0.90),
+            makeSnapshot(agent: .codex, accountType: "ChatGPT", plan: "Plus", shortTerm: 1.0, weekly: 0.84)
+        ]
+        let early = QuotaReadyItem(
+            id: QuotaAlertItem.makeID(agent: .codex, groupName: "Main", bucketID: "5h"),
+            agent: .codex,
+            accountBadge: "Plus",
+            groupName: "Main",
+            windowKind: .shortTerm,
+            remainingFraction: 1.0,
+            readyAt: now,
+            isEarlyReset: true,
+            previousFraction: 0.34
+        )
+        let summary = AggregatedQuotaSummary.compute(from: snapshots, readyNotifications: [early], now: now)
+        #expect(summary.menuBarPresentation == .readyCapsule)
+        #expect(MenuBarIconRenderer.readyLabelText(for: summary) == "CDX 5h Reset!")
+
+        let img = MenuBarIconRenderer.render(summary: summary, style: .allAgents)
+        #expect(img.isTemplate == false)
+        #expect(img.size.height == 18)
+
+        let tooltip = QuotaFormatting.menuBarTooltip(snapshots: snapshots, summary: summary, lastUpdated: now, now: now)
+        #expect(tooltip.contains("✦ Surprise Quota Reset!"))
+        #expect(tooltip.contains("Early reset: Codex (Plus) 5h · 34% → 100%"))
+    }
 }

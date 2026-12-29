@@ -104,9 +104,16 @@ public enum QuotaFormatting {
 
         switch summary.menuBarPresentation {
         case .readyCapsule:
-            lines.append("✓ Quota Ready Again")
+            let hasEarly = summary.readyNotifications.contains(where: \.isEarlyReset)
+            lines.append(hasEarly ? "✦ Surprise Quota Reset!" : "✓ Quota Ready Again")
             for item in summary.readyNotifications {
-                lines.append("Ready: \(item.agent.displayName) (\(item.accountBadge)) \(item.windowKind.shortBadge) · \(percentString(item.remainingFraction))")
+                if item.isEarlyReset, let prev = item.previousFraction {
+                    lines.append("Early reset: \(item.agent.displayName) (\(item.accountBadge)) \(item.windowKind.shortBadge) · \(percentString(prev)) → \(percentString(item.remainingFraction))")
+                } else if item.isEarlyReset {
+                    lines.append("Early reset: \(item.agent.displayName) (\(item.accountBadge)) \(item.windowKind.shortBadge) · \(percentString(item.remainingFraction))")
+                } else {
+                    lines.append("Ready: \(item.agent.displayName) (\(item.accountBadge)) \(item.windowKind.shortBadge) · \(percentString(item.remainingFraction))")
+                }
             }
         case .criticalCapsule:
             lines.append("⚠ Low Quota Alert (≤\(criticalThresholdPercent)%)")

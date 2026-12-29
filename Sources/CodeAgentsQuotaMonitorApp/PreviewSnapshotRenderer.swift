@@ -59,6 +59,27 @@ enum PreviewSnapshotRenderer {
         readyStore.showInactiveAgents = false
         readyStore.simulationMode = .readyAgain
 
+        // 6. Surprise Early Reset Popover (provider granted full reset before expiration!)
+        let earlyResetStore = QuotaStore(aggregator: aggregator, startPolling: false)
+        earlyResetStore.liveSnapshots = demoSnapshots
+        earlyResetStore.lastUpdated = now
+        earlyResetStore.nextUpdateAt = now.addingTimeInterval(180)
+        earlyResetStore.showInactiveAgents = false
+        earlyResetStore.simulationMode = .off
+        earlyResetStore.readyNotifications = [
+            QuotaReadyItem(
+                id: "codex-Codex Usage-codex-primary",
+                agent: .codex,
+                accountBadge: "Plus",
+                groupName: "Codex Usage",
+                windowKind: .shortTerm,
+                remainingFraction: 1.0,
+                readyAt: now,
+                isEarlyReset: true,
+                previousFraction: 0.34
+            )
+        ]
+
         renderView(
             framedPopover(store: alertStore, colorScheme: .dark, now: now),
             to: "\(outputDirectory)/popover-alert.png"
@@ -71,14 +92,19 @@ enum PreviewSnapshotRenderer {
             framedPopover(store: readyStore, colorScheme: .dark, now: now),
             to: "\(outputDirectory)/popover-ready.png"
         )
+        renderView(
+            framedPopover(store: earlyResetStore, colorScheme: .dark, now: now),
+            to: "\(outputDirectory)/popover-early-reset.png"
+        )
 
-        // 6. Multi-Agent Menu Bar Icon State Showcase
+        // 7. Multi-Agent Menu Bar Icon State Showcase
         renderView(
             menuBarIconShowcase(
                 healthySummary: normalStore.summary,
                 depletedSummary: depletedStore.summary,
                 alert5hSummary: alertStore.summary,
-                readySummary: readyStore.summary
+                readySummary: readyStore.summary,
+                earlyResetSummary: earlyResetStore.summary
             ),
             to: "\(outputDirectory)/menubar-states.png"
         )
@@ -285,9 +311,10 @@ enum PreviewSnapshotRenderer {
         healthySummary: AggregatedQuotaSummary,
         depletedSummary: AggregatedQuotaSummary,
         alert5hSummary: AggregatedQuotaSummary,
-        readySummary: AggregatedQuotaSummary
+        readySummary: AggregatedQuotaSummary,
+        earlyResetSummary: AggregatedQuotaSummary? = nil
     ) -> some View {
-        let states: [(title: String, subtitle: String, summary: AggregatedQuotaSummary, style: MenuBarDisplayStyle)] = [
+        var states: [(title: String, subtitle: String, summary: AggregatedQuotaSummary, style: MenuBarDisplayStyle)] = [
             ("Single Icon · Healthy", "One compact glyph (Left=5h, Right=7d · active rows)", healthySummary, .singleIcon),
             ("Single Icon · 0% Depleted", "Depleted cell turns empty red; other agents stay live", depletedSummary, .singleIcon),
             ("Per-Agent · Healthy", "Active agents only (A & C; inactive omitted)", healthySummary, .allAgents),
@@ -295,6 +322,9 @@ enum PreviewSnapshotRenderer {
             ("Critical Alert (1–10%)", "Dismissible red capsule · Agent + window + %", alert5hSummary, .singleIcon),
             ("Ready Again (Reset)", "Emerald green capsule when watched quota resets", readySummary, .allAgents)
         ]
+        if let earlyResetSummary {
+            states.append(("Surprise Early Reset", "Teal sparkle capsule · provider reset before expiry", earlyResetSummary, .allAgents))
+        }
 
         return VStack(alignment: .leading, spacing: 12) {
             Text("codeagents-quota-monitor — Menu Bar Icon Modes & Alert States")

@@ -136,7 +136,11 @@ struct QuotaPopoverView: View {
             }
             switch summary.menuBarPresentation {
             case .readyCapsule:
-                return ("Ready!", Color(red: 0.12, green: 0.72, blue: 0.38))
+                let isEarly = summary.primaryReadyNotification?.isEarlyReset == true
+                return (
+                    isEarly ? "Reset!" : "Ready!",
+                    isEarly ? Color(red: 0.06, green: 0.72, blue: 0.58) : Color(red: 0.12, green: 0.72, blue: 0.38)
+                )
             case .criticalCapsule:
                 return ("Alert ≤\(store.criticalThresholdPercent)%", Color(red: 0.88, green: 0.18, blue: 0.18))
             case .bars:
@@ -240,12 +244,17 @@ struct QuotaPopoverView: View {
     }
 
     private var readyAgainBanner: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let hasEarlyReset = summary.readyNotifications.contains(where: \.isEarlyReset)
+        let bannerGradient = hasEarlyReset
+            ? Color(red: 0.05, green: 0.59, blue: 0.49).gradient
+            : Color(red: 0.09, green: 0.62, blue: 0.33).gradient
+
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
+                Image(systemName: hasEarlyReset ? "sparkles" : "checkmark.circle.fill")
                     .font(.system(size: 12.5, weight: .bold))
                     .foregroundStyle(.white)
-                Text("Quota Ready Again")
+                Text(hasEarlyReset ? "Surprise Quota Reset!" : "Quota Ready Again")
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
@@ -269,26 +278,32 @@ struct QuotaPopoverView: View {
                     Text("\(item.agent.displayName) (\(item.accountBadge))")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("·")
-                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(1)
                     Text(item.windowKind.displayLabel)
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9.5, weight: .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(Color.white.opacity(0.22), in: Capsule())
-                    Spacer()
-                    Text(QuotaFormatting.percentString(item.remainingFraction))
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(.white)
+                    Spacer(minLength: 4)
+                    if item.isEarlyReset, let prev = item.previousFraction {
+                        Text("\(QuotaFormatting.percentString(prev)) → \(QuotaFormatting.percentString(item.remainingFraction))")
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    } else {
+                        Text(QuotaFormatting.percentString(item.remainingFraction))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                    }
                 }
             }
         }
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color(red: 0.09, green: 0.62, blue: 0.33).gradient)
+                .fill(bannerGradient)
         )
     }
 

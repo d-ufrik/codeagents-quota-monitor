@@ -410,7 +410,40 @@ public struct QuotaAlertItem: Sendable, Equatable, Identifiable {
     }
 }
 
-/// Describes a watched low/depleted quota bucket that has reset and is ready to use again.
+/// Tracks the most recent observed state of a quota bucket so surprise early resets can be detected.
+public struct QuotaBucketObservation: Sendable, Equatable {
+    public let remainingFraction: Double
+    public let resetAt: Date?
+
+    public init(remainingFraction: Double, resetAt: Date?) {
+        self.remainingFraction = remainingFraction
+        self.resetAt = resetAt
+    }
+}
+
+/// Pure detector for unscheduled mid-day / early full quota resets granted by a provider.
+public enum EarlyResetDetector {
+    /// Returns true when a bucket jumps significantly back to near-full capacity
+    /// well before its previously scheduled expiration timestamp.
+    public static func isSurpriseEarlyReset(
+        previous: QuotaBucketObservation,
+        currentRemainingFraction: Double,
+        now: Date = Date(),
+        minimumJump: Double = 0.20,
+        minimumRestoredFraction: Double = 0.90,
+        earlyMarginSeconds: TimeInterval = 10 * 60
+    ) -> Bool {
+        guard let prevResetAt = previous.resetAt else { return false }
+        // Must happen meaningfully before the previously scheduled reset time
+        guard now < prevResetAt.addingTimeInterval(-earlyMarginSeconds) else { return false }
+        // Must restore a meaningful chunk of quota to near-full / full capacity
+        let jump = currentRemainingFraction - previous.remainingFraction
+        return jump >= minimumJump && currentRemainingFraction >= minimumRestoredFraction
+    }
+}
+
+/// Describes a watched low/depleted quota bucket that has reset and is ready to use again,
+/// or a surprise early full reset granted by the provider before scheduled expiration.
 public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
     /// Automatically expire unclicked ready notifications after 15 minutes.
     public static let defaultLifetime: TimeInterval = 15 * 60
@@ -425,6 +458,10 @@ public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
     /// True once the user has clicked the menu bar icon once; immediately restores the normal icon
     /// while still allowing the popover to display the banner for that single visit.
     public let menuBarAcknowledged: Bool
+    /// True when the provider granted an unexpected reset before the bucket's scheduled expiration.
+    public let isEarlyReset: Bool
+    /// Previous remaining fraction observed right before the reset, if known.
+    public let previousFraction: Double?
 
     public init(
         id: String,
@@ -434,7 +471,9 @@ public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
         windowKind: QuotaWindowKind,
         remainingFraction: Double,
         readyAt: Date = Date(),
-        menuBarAcknowledged: Bool = false
+        menuBarAcknowledged: Bool = false,
+        isEarlyReset: Bool = false,
+        previousFraction: Double? = nil
     ) {
         self.id = id
         self.agent = agent
@@ -444,6 +483,8 @@ public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
         self.remainingFraction = remainingFraction
         self.readyAt = readyAt
         self.menuBarAcknowledged = menuBarAcknowledged
+        self.isEarlyReset = isEarlyReset
+        self.previousFraction = previousFraction
     }
 
     public func isExpired(at now: Date = Date(), lifetime: TimeInterval = QuotaReadyItem.defaultLifetime) -> Bool {
@@ -459,7 +500,9 @@ public struct QuotaReadyItem: Sendable, Equatable, Identifiable {
             windowKind: windowKind,
             remainingFraction: remainingFraction,
             readyAt: readyAt,
-            menuBarAcknowledged: true
+            menuBarAcknowledged: true,
+            isEarlyReset: isEarlyReset,
+            previousFraction: previousFraction
         )
     }
 }

@@ -94,7 +94,8 @@ public enum MenuBarIconRenderer {
         }
         let activeCount = max(1, summary.unacknowledgedReadyNotifications.count)
         let extra = activeCount > 1 ? " +\(activeCount - 1)" : ""
-        return "\(primary.agent.shortCode) \(primary.windowKind.shortBadge) Ready\(extra)"
+        let word = primary.isEarlyReset ? "Reset!" : "Ready"
+        return "\(primary.agent.shortCode) \(primary.windowKind.shortBadge) \(word)\(extra)"
     }
 
     /// Renders an `NSImage` ready for `NSStatusItem` / `MenuBarExtra`.
@@ -467,21 +468,27 @@ public enum MenuBarIconRenderer {
         )
     }
 
-    // MARK: - Ready Again Notification Capsule (Emerald Green, Watched Quota Reset)
+    // MARK: - Ready Again / Surprise Early Reset Notification Capsule
 
     private static func renderReadyNotificationPill(summary: AggregatedQuotaSummary) -> NSImage {
         let label = readyLabelText(for: summary)
+        let isEarly = summary.primaryReadyNotification?.isEarlyReset == true
         return renderStatusCapsule(
             label: label,
-            fillColor: NSColor(calibratedRed: 0.09, green: 0.64, blue: 0.32, alpha: 1.0),
-            rimColor: NSColor(calibratedRed: 0.45, green: 0.95, blue: 0.65, alpha: 0.55),
-            glyph: .checkmarkCircle
+            fillColor: isEarly
+                ? NSColor(calibratedRed: 0.05, green: 0.61, blue: 0.50, alpha: 1.0)
+                : NSColor(calibratedRed: 0.09, green: 0.64, blue: 0.32, alpha: 1.0),
+            rimColor: isEarly
+                ? NSColor(calibratedRed: 0.42, green: 0.96, blue: 0.85, alpha: 0.58)
+                : NSColor(calibratedRed: 0.45, green: 0.95, blue: 0.65, alpha: 0.55),
+            glyph: isEarly ? .sparkle : .checkmarkCircle
         )
     }
 
     private enum CapsuleGlyph {
         case warningTriangle
         case checkmarkCircle
+        case sparkle
     }
 
     private static func renderStatusCapsule(
@@ -553,6 +560,25 @@ public enum MenuBarIconRenderer {
                 ctx.addLine(to: CGPoint(x: circleRect.minX + 4.3, y: circleRect.minY + 2.8))
                 ctx.addLine(to: CGPoint(x: circleRect.maxX - 2.3, y: circleRect.maxY - 2.9))
                 ctx.strokePath()
+
+            case .sparkle:
+                let cx = leftPadding + glyphWidth / 2.0
+                let cy: CGFloat = 9.0
+                let outer: CGFloat = 5.0
+                let inner: CGFloat = 1.65
+                let starPath = CGMutablePath()
+                starPath.move(to: CGPoint(x: cx, y: cy + outer))
+                starPath.addLine(to: CGPoint(x: cx + inner, y: cy + inner))
+                starPath.addLine(to: CGPoint(x: cx + outer, y: cy))
+                starPath.addLine(to: CGPoint(x: cx + inner, y: cy - inner))
+                starPath.addLine(to: CGPoint(x: cx, y: cy - outer))
+                starPath.addLine(to: CGPoint(x: cx - inner, y: cy - inner))
+                starPath.addLine(to: CGPoint(x: cx - outer, y: cy))
+                starPath.addLine(to: CGPoint(x: cx - inner, y: cy + inner))
+                starPath.closeSubpath()
+                ctx.setFillColor(NSColor.white.cgColor)
+                ctx.addPath(starPath)
+                ctx.fillPath()
             }
 
             let textX = leftPadding + glyphWidth + spacing

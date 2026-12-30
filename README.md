@@ -54,6 +54,7 @@ The installer downloads the latest Universal `.zip` from GitHub Releases, verifi
 - **Transparent In-App Auto-Updates**: Built-in **Check for updates automatically** and **Check for Updates Now** in Preferences — downloads updates directly from GitHub Releases over HTTPS, verifies `CryptoKit` SHA-256 checksums + code signatures, and atomically swaps and relaunches in one click.
 - **Smart CLI Setup Detection**: Recognizes when `Antigravity.app`, `ChatGPT.app`, or `Claude.app` is installed without its companion CLI (`agy`, `codex`, `claude`) and links straight to the official CLI setup docs.
 - **Native macOS Integration**: Built with Swift 6 & SwiftUI (`NSStatusItem` + `NSPopover`, `LSUIElement = true`), automatic Light & Dark Mode support, configurable polling interval, wake-from-sleep refresh, and built-in Alert Preview Mode.
+- **Local Quota API & `agent-quotas` Skill**: Serves cached quotas on `127.0.0.1:47821` (configurable port in Preferences) with a 1-click installable `~/.agents/skills/agent-quotas/` skill (single script `scripts/get-quota.sh <agent>` + auto-synced `config.env`).
 
 ---
 

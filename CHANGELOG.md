@@ -2,6 +2,13 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.5.0] - 2026-12-29
+
+### Added
+- **Fast Local Loopback Quota API (`127.0.0.1:47821`)**: Zero-dependency `Network.framework` HTTP server (`LocalQuotaAPIServer`) serving cached in-memory quota JSON in sub-millisecond time (`GET /health`, `GET /quotas`, `GET /quotas/{agent}` with aliases `agy`/`antigravity`, `codex`/`cdx`, `claude`/`claude-code`). Toggle on/off and configure the port directly in **Preferences**.
+- **`agent-quotas` Coding Agent Skill (`~/.agents/skills/agent-quotas/`)**: Installs a clean, single-script skill (`SKILL.md`, `config.env`, and `scripts/get-quota.sh`) allowing any coding agent to query its own remaining quotas with one argument (e.g., `get-quota.sh codex`, `get-quota.sh agy`, `get-quota.sh claude`).
+- **One-Time Prompt, Missing-Skill Detection & Automatic Port Sync**: Offers a one-time **Install agent-quotas Skill** banner in the main popover (and always in **Preferences**), automatically detects when the skill is missing or deleted so it can be reinstalled, and automatically updates `PORT=` in `~/.agents/skills/agent-quotas/config.env` whenever you change the port in Settings.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

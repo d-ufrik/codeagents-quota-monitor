@@ -8,7 +8,22 @@ struct QuotaPopoverView: View {
     var fixedNow: Date? = nil
     /// Used only by headless preview rendering to verify the expanded bonus credit info card.
     var expandBonusInfoForPreview: Bool = false
-    @State private var showingSettings = false
+    /// Used only by headless preview rendering to open inline Preferences.
+    var showSettingsInitially: Bool = false
+    @State private var showingSettings: Bool
+
+    init(
+        store: QuotaStore,
+        fixedNow: Date? = nil,
+        expandBonusInfoForPreview: Bool = false,
+        showSettingsInitially: Bool = false
+    ) {
+        self.store = store
+        self.fixedNow = fixedNow
+        self.expandBonusInfoForPreview = expandBonusInfoForPreview
+        self.showSettingsInitially = showSettingsInitially
+        self._showingSettings = State(initialValue: showSettingsInitially)
+    }
 
     private var summary: AggregatedQuotaSummary {
         store.summary
@@ -26,6 +41,10 @@ struct QuotaPopoverView: View {
             topHeaderBar
 
             updateBannerIfNeeded
+
+            if !showingSettings && store.shouldShowOneTimeSkillPrompt {
+                skillInstallBanner
+            }
 
             if !summary.readyNotifications.isEmpty {
                 readyAgainBanner
@@ -115,6 +134,9 @@ struct QuotaPopoverView: View {
             Button {
                 withAnimation(.easeInOut(duration: 0.16)) {
                     showingSettings.toggle()
+                    if showingSettings {
+                        store.refreshSkillStatus()
+                    }
                 }
             } label: {
                 Image(systemName: showingSettings ? "xmark" : "slider.horizontal.3")
@@ -241,6 +263,63 @@ struct QuotaPopoverView: View {
         default:
             EmptyView()
         }
+    }
+
+    private var skillInstallBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "puzzlepiece.extension.fill")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(Color(red: 0.44, green: 0.36, blue: 0.88))
+
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text("Install agent-quotas Skill")
+                    .font(.system(size: 11, weight: .semibold))
+                Text("Live quotas for agents on :\(String(store.localAPIPort))")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    store.dismissOneTimeSkillPrompt()
+                }
+            } label: {
+                Text("Later")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3.5)
+                    .background(Color.primary.opacity(0.07), in: Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    store.installOrRepairSkill()
+                }
+            } label: {
+                Text("Install")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3.5)
+                    .background(Color(red: 0.44, green: 0.36, blue: 0.88), in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color(red: 0.44, green: 0.36, blue: 0.88).opacity(0.11))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(Color(red: 0.44, green: 0.36, blue: 0.88).opacity(0.30), lineWidth: 1)
+        )
     }
 
     private var readyAgainBanner: some View {

@@ -5,6 +5,13 @@ import SwiftUI
 struct SettingsInlineView: View {
     @Bindable var store: QuotaStore
     let onDone: () -> Void
+    @State private var portDraft: String
+
+    init(store: QuotaStore, onDone: @escaping () -> Void) {
+        self.store = store
+        self.onDone = onDone
+        self._portDraft = State(initialValue: String(store.localAPIPort))
+    }
 
     private let intervals: [(label: String, seconds: Int)] = [
         ("1 min", 60),
@@ -112,6 +119,88 @@ struct SettingsInlineView: View {
                 }
                 .toggleStyle(.switch)
                 .controlSize(.small)
+
+                Divider()
+
+                // Local Quota HTTP API & Agent Skill (`agent-quotas`)
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("Local Quota API & Skill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        apiStatusBadge
+                    }
+
+                    Toggle(isOn: $store.localAPIEnabled) {
+                        Text("Serve live quotas on 127.0.0.1")
+                            .font(.system(size: 11.5))
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+
+                    HStack(spacing: 6) {
+                        Text("Port")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        TextField("47821", text: $portDraft)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11, design: .monospaced))
+                            .frame(width: 72)
+                        Button {
+                            if let parsed = Int(portDraft.trimmingCharacters(in: .whitespaces)) {
+                                if store.applyLocalAPIPort(parsed) {
+                                    portDraft = String(store.localAPIPort)
+                                }
+                            } else {
+                                store.skillActionMessage = "Enter a valid port number (1024–65535)."
+                            }
+                        } label: {
+                            Text("Apply")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3.5)
+                                .background(Color.accentColor, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                    }
+
+                    HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 1.5) {
+                            Text("agent-quotas skill")
+                                .font(.system(size: 11, weight: .medium))
+                            Text(skillStatusText)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(skillStatusColor)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        Button {
+                            store.installOrRepairSkill()
+                        } label: {
+                            Text(skillButtonLabel)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(store.skillStatus.isInstalled && !store.skillStatus.needsPortSync ? Color.primary : Color.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 4)
+                                .background(
+                                    skillButtonColor,
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if let msg = store.skillActionMessage {
+                        Text(msg)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
 
                 Divider()
 
@@ -236,6 +325,64 @@ struct SettingsInlineView: View {
                 .foregroundStyle(.orange)
                 .lineLimit(2)
                 .multilineTextAlignment(.trailing)
+        }
+    }
+
+    @ViewBuilder
+    private var apiStatusBadge: some View {
+        switch store.localAPIState {
+        case .running(let port):
+            HStack(spacing: 3.5) {
+                Circle()
+                    .fill(Color.green)
+                    .frame(width: 5.5, height: 5.5)
+                Text(":\(String(port))")
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.green)
+            }
+        case .stopped:
+            Text("Stopped")
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(.tertiary)
+        case .failed:
+            Text("Port Error")
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(.orange)
+        }
+    }
+
+    private var skillStatusText: String {
+        switch store.skillStatus {
+        case .notInstalled:
+            return "Not installed in ~/.agents/skills/"
+        case .installed(let port):
+            return "Installed · synced to port \(port)"
+        case .portOutOfSync(let configured, let expected):
+            return "Port mismatch (config: \(configured), app: \(expected))"
+        }
+    }
+
+    private var skillStatusColor: Color {
+        switch store.skillStatus {
+        case .notInstalled: return .secondary
+        case .installed: return .green
+        case .portOutOfSync: return .orange
+        }
+    }
+
+    private var skillButtonLabel: String {
+        switch store.skillStatus {
+        case .notInstalled: return "Install Skill"
+        case .installed: return "Reinstall"
+        case .portOutOfSync: return "Sync Port"
+        }
+    }
+
+    private var skillButtonColor: Color {
+        switch store.skillStatus {
+        case .notInstalled: return Color(red: 0.44, green: 0.36, blue: 0.88)
+        case .installed: return Color.primary.opacity(0.10)
+        case .portOutOfSync: return Color.orange
         }
     }
 }

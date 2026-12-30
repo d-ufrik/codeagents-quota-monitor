@@ -30,6 +30,12 @@ public final class QuotaStore {
     public var nextUpdateAt: Date?
     public var simulationMode: PreviewAlertSimulation = .off
     public var updateState: UpdateUIState = .idle
+    public var localAPIState: LocalAPIState = .stopped
+    public var skillStatus: SkillInstallStatus = .notInstalled
+    public var skillActionMessage: String?
+
+    /// Used by headless preview rendering to show the one-time skill install prompt.
+    public var forceShowSkillPromptForPreview: Bool = false
 
     /// Critical (1%–10%) alert IDs dismissed by the user until the bucket recovers.
     public var dismissedAlertIDs: Set<String> = []
@@ -102,8 +108,29 @@ public final class QuotaStore {
         }
     }
 
+    public var localAPIEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(localAPIEnabled, forKey: "CodeAgentsQuotaMonitor.localAPIEnabled")
+            syncLocalAPIServerState()
+        }
+    }
+
+    public var localAPIPort: Int {
+        didSet {
+            UserDefaults.standard.set(localAPIPort, forKey: "CodeAgentsQuotaMonitor.localAPIPort")
+        }
+    }
+
+    public var hasDismissedSkillPrompt: Bool {
+        didSet {
+            UserDefaults.standard.set(hasDismissedSkillPrompt, forKey: "CodeAgentsQuotaMonitor.hasDismissedSkillPrompt")
+        }
+    }
+
     private let aggregator: QuotaAggregator
     private let updateService: GitHubUpdateService
+    private let apiServer: LocalQuotaAPIServer
+    private let skillInstaller: AgentSkillInstaller
     private var refreshTask: Task<Void, Never>?
     private var fastRetryTask: Task<Void, Never>?
     private var updateTimerTask: Task<Void, Never>?
@@ -114,11 +141,14 @@ public final class QuotaStore {
     public init(
         aggregator: QuotaAggregator = QuotaAggregator(),
         updateService: GitHubUpdateService = GitHubUpdateService(),
+        skillInstaller: AgentSkillInstaller = AgentSkillInstaller(),
         currentVersion: SemanticVersion = GitHubUpdateService.currentInstalledVersion,
         startPolling: Bool = true
     ) {
         self.aggregator = aggregator
         self.updateService = updateService
+        self.skillInstaller = skillInstaller
+        self.apiServer = LocalQuotaAPIServer(version: currentVersion.description)
         self.currentVersion = currentVersion
 
         let savedInterval = UserDefaults.standard.integer(forKey: "CodeAgentsQuotaMonitor.refreshIntervalSeconds")
@@ -165,7 +195,27 @@ public final class QuotaStore {
             self.automaticallyCheckForUpdates = true
         }
 
+        if UserDefaults.standard.object(forKey: "CodeAgentsQuotaMonitor.localAPIEnabled") != nil {
+            self.localAPIEnabled = UserDefaults.standard.bool(forKey: "CodeAgentsQuotaMonitor.localAPIEnabled")
+        } else {
+            self.localAPIEnabled = true
+        }
+
+        let savedPort = UserDefaults.standard.integer(forKey: "CodeAgentsQuotaMonitor.localAPIPort")
+        self.localAPIPort = (1024...65535).contains(savedPort) ? savedPort : LocalQuotaAPIServer.defaultPort
+
+        self.hasDismissedSkillPrompt = UserDefaults.standard.bool(forKey: "CodeAgentsQuotaMonitor.hasDismissedSkillPrompt")
+
+        self.apiServer.onStateChange = { [weak self] newState in
+            Task { @MainActor [weak self] in
+                self?.localAPIState = newState
+            }
+        }
+
+        self.skillStatus = skillInstaller.status(expectedPort: localAPIPort)
+
         if startPolling {
+            syncLocalAPIServerState()
             setupWakeObserver()
             restartTimer()
             restartUpdateTimer()
@@ -347,6 +397,68 @@ public final class QuotaStore {
         }
     }
 
+    public var shouldShowOneTimeSkillPrompt: Bool {
+        if forceShowSkillPromptForPreview { return true }
+        return !hasDismissedSkillPrompt && !skillStatus.isInstalled
+    }
+
+    public func refreshSkillStatus() {
+        skillStatus = skillInstaller.status(expectedPort: localAPIPort)
+    }
+
+    public func dismissOneTimeSkillPrompt() {
+        hasDismissedSkillPrompt = true
+        forceShowSkillPromptForPreview = false
+    }
+
+    public func installOrRepairSkill() {
+        do {
+            try skillInstaller.installOrUpdate(port: localAPIPort)
+            skillStatus = skillInstaller.status(expectedPort: localAPIPort)
+            skillActionMessage = "Installed at ~/.agents/skills/agent-quotas (port \(localAPIPort))"
+            hasDismissedSkillPrompt = true
+            forceShowSkillPromptForPreview = false
+        } catch {
+            skillActionMessage = "Install failed: \(error.localizedDescription)"
+        }
+    }
+
+    @discardableResult
+    public func applyLocalAPIPort(_ newPort: Int) -> Bool {
+        guard (1024...65535).contains(newPort) else {
+            skillActionMessage = "Port must be between 1024 and 65535."
+            return false
+        }
+        localAPIPort = newPort
+        syncLocalAPIServerState()
+
+        do {
+            let updatedConfig = try skillInstaller.updatePortConfig(port: newPort)
+            refreshSkillStatus()
+            if updatedConfig {
+                skillActionMessage = "Updated port to \(newPort) and synced skill config.env."
+            } else {
+                skillActionMessage = "Port updated to \(newPort)."
+            }
+        } catch {
+            skillActionMessage = "Port set to \(newPort), but skill config update failed: \(error.localizedDescription)"
+        }
+        return true
+    }
+
+    private func syncLocalAPIServerState() {
+        apiServer.updateSnapshot(
+            snapshots: liveSnapshots,
+            lastUpdated: lastUpdated,
+            nextUpdateAt: nextUpdateAt
+        )
+        if localAPIEnabled {
+            apiServer.start(port: localAPIPort)
+        } else {
+            apiServer.stop()
+        }
+    }
+
     public func refresh() async {
         guard !isRefreshing else { return }
         isRefreshing = true
@@ -372,6 +484,12 @@ public final class QuotaStore {
         } else if nextUpdateAt == nil || (nextUpdateAt ?? now) <= now {
             nextUpdateAt = now.addingTimeInterval(TimeInterval(max(30, refreshIntervalSeconds)))
         }
+
+        apiServer.updateSnapshot(
+            snapshots: liveSnapshots,
+            lastUpdated: lastUpdated,
+            nextUpdateAt: nextUpdateAt
+        )
     }
 
     private func scheduleFastRetry(from now: Date = Date()) {

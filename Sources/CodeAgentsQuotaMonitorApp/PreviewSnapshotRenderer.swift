@@ -97,6 +97,21 @@ enum PreviewSnapshotRenderer {
             to: "\(outputDirectory)/popover-early-reset.png"
         )
 
+        // 7. One-time Skill Install Prompt & Settings Local API View
+        let skillPromptStore = QuotaStore(aggregator: aggregator, startPolling: false)
+        skillPromptStore.liveSnapshots = demoSnapshots
+        skillPromptStore.lastUpdated = now
+        skillPromptStore.nextUpdateAt = now.addingTimeInterval(180)
+        skillPromptStore.showInactiveAgents = false
+        skillPromptStore.forceShowSkillPromptForPreview = true
+        skillPromptStore.localAPIState = .running(port: LocalQuotaAPIServer.defaultPort)
+        skillPromptStore.skillStatus = .installed(port: LocalQuotaAPIServer.defaultPort)
+
+        renderView(
+            framedPopover(store: skillPromptStore, colorScheme: .dark, now: now),
+            to: "\(outputDirectory)/popover-skill-prompt.png"
+        )
+
         // 7. Multi-Agent Menu Bar Icon State Showcase
         renderView(
             menuBarIconShowcase(
@@ -285,7 +300,8 @@ enum PreviewSnapshotRenderer {
         store: QuotaStore,
         colorScheme: ColorScheme,
         now: Date,
-        expandBonusInfo: Bool = false
+        expandBonusInfo: Bool = false,
+        showSettings: Bool = false
     ) -> some View {
         let bg = colorScheme == .dark
             ? Color(red: 0.12, green: 0.13, blue: 0.15)
@@ -294,7 +310,12 @@ enum PreviewSnapshotRenderer {
             ? Color(red: 0.07, green: 0.08, blue: 0.09)
             : Color(red: 0.87, green: 0.89, blue: 0.92)
 
-        return QuotaPopoverView(store: store, fixedNow: now, expandBonusInfoForPreview: expandBonusInfo)
+        return QuotaPopoverView(
+            store: store,
+            fixedNow: now,
+            expandBonusInfoForPreview: expandBonusInfo,
+            showSettingsInitially: showSettings
+        )
             .background(bg)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(

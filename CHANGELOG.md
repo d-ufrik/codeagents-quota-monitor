@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.5.2] - 2026-12-29
+
+### Improved
+- **Redesigned Preferences Layout**: Organized Preferences into 4 clean, scannable cards with **Agent Skill & Local API** placed right at the top, **all toggles strictly right-aligned**, unified right-edge alignment for segmented pickers and port controls, and tighter, calmer copy.
+
 ## [0.5.1] - 2026-12-29
 
 ### Improved

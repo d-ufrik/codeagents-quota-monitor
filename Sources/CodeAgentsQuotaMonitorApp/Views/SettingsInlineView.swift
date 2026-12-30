@@ -7,24 +7,25 @@ struct SettingsInlineView: View {
     let onDone: () -> Void
     @State private var portDraft: String
 
+    private let intervals: [(label: String, seconds: Int)] = [
+        ("1m", 60),
+        ("3m", 180),
+        ("5m", 300),
+        ("10m", 600)
+    ]
+
     init(store: QuotaStore, onDone: @escaping () -> Void) {
         self.store = store
         self.onDone = onDone
         self._portDraft = State(initialValue: String(store.localAPIPort))
     }
 
-    private let intervals: [(label: String, seconds: Int)] = [
-        ("1 min", 60),
-        ("3 min", 180),
-        ("5 min", 300),
-        ("10 min", 600)
-    ]
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 10) {
+            // Header
             HStack {
                 Text("Preferences")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 13, weight: .bold))
                 Spacer()
                 Button {
                     onDone()
@@ -32,21 +33,92 @@ struct SettingsInlineView: View {
                     Text("Done")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 11)
                         .padding(.vertical, 3.5)
                         .background(Color.accentColor, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }
+            .padding(.horizontal, 2)
 
-            Divider()
+            // 1. Agent Skill & Local API (Top priority)
+            settingsCard(title: "AGENT SKILL & LOCAL API") {
+                apiStatusBadge
+            } content: {
+                // Skill Install / Sync Row
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("agent-quotas skill")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text(skillStatusText)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(skillStatusColor)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button {
+                        store.installOrRepairSkill()
+                    } label: {
+                        Text(skillButtonLabel)
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(skillButtonForeground)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(skillButtonBackground, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
 
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(alignment: .leading, spacing: 5) {
+                cardDivider
+
+                // Local API Toggle (right-aligned)
+                settingsToggleRow(
+                    title: "Serve live quotas on 127.0.0.1",
+                    subtitle: nil,
+                    isOn: $store.localAPIEnabled
+                )
+
+                // Port Row (right-aligned input + Apply)
+                HStack(spacing: 6) {
+                    Text("API port")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.primary.opacity(0.9))
+                    Spacer(minLength: 8)
+                    TextField("47821", text: $portDraft)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11, design: .monospaced))
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 68)
+                    Button {
+                        applyPortDraft()
+                    } label: {
+                        Text("Apply")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3.5)
+                            .background(Color.accentColor, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if let msg = store.skillActionMessage {
+                    Text(msg)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            // 2. Display & Alerts
+            settingsCard(title: "DISPLAY & ALERTS") {
+                EmptyView()
+            } content: {
+                VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text("Menu bar icon")
-                            .font(.system(size: 11.5, weight: .medium))
-                        Spacer()
+                            .font(.system(size: 11.5))
+                        Spacer(minLength: 8)
                         Picker("", selection: $store.menuBarDisplayStyle) {
                             ForEach(MenuBarDisplayStyle.allCases) { style in
                                 Text(style.rawValue).tag(style)
@@ -54,17 +126,14 @@ struct SettingsInlineView: View {
                         }
                         .labelsHidden()
                         .pickerStyle(.segmented)
-                        .frame(width: 210)
+                        .frame(width: 172)
                     }
-                    Text(store.menuBarDisplayStyle.descriptionText)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
                 }
 
                 HStack {
                     Text("Auto-refresh")
                         .font(.system(size: 11.5))
-                    Spacer()
+                    Spacer(minLength: 8)
                     Picker("", selection: $store.refreshIntervalSeconds) {
                         ForEach(intervals, id: \.seconds) { item in
                             Text(item.label).tag(item.seconds)
@@ -72,13 +141,13 @@ struct SettingsInlineView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 210)
+                    .frame(width: 172)
                 }
 
                 HStack {
                     Text("Low-quota alert")
                         .font(.system(size: 11.5))
-                    Spacer()
+                    Spacer(minLength: 8)
                     Picker("", selection: $store.criticalThresholdPercent) {
                         Text("10%").tag(10)
                         Text("15%").tag(15)
@@ -86,195 +155,158 @@ struct SettingsInlineView: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.segmented)
-                    .frame(width: 140)
+                    .frame(width: 172)
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Toggle(isOn: $store.autoNotifyWhenReady) {
-                        Text("Notify in menu bar when depleted quota resets")
-                            .font(.system(size: 11.5))
-                    }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    Text("Shows a green Ready capsule when a 0% or watched quota resets (clears on first click or after 15 min).")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                }
+                cardDivider
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Toggle(isOn: $store.notifyOnEarlyResets) {
-                        Text("Notify on surprise early quota resets")
-                            .font(.system(size: 11.5))
-                    }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    Text("Detects when a provider grants an unscheduled full reset before expiration and highlights it in the menu bar.")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.secondary)
-                }
+                settingsToggleRow(
+                    title: "Notify when depleted resets",
+                    subtitle: "Green Ready capsule · clears on click or 15 min",
+                    isOn: $store.autoNotifyWhenReady
+                )
 
-                Toggle(isOn: $store.showInactiveAgents) {
-                    Text("Show inactive agents in popover")
-                        .font(.system(size: 11.5))
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                settingsToggleRow(
+                    title: "Notify on surprise early resets",
+                    subtitle: "Teal Reset! capsule when reset arrives early",
+                    isOn: $store.notifyOnEarlyResets
+                )
 
-                Divider()
+                settingsToggleRow(
+                    title: "Show inactive agents",
+                    subtitle: nil,
+                    isOn: $store.showInactiveAgents
+                )
+            }
 
-                // Local Quota HTTP API & Agent Skill (`agent-quotas`)
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Text("Local Quota API & Skill")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        apiStatusBadge
-                    }
+            // 3. Updates
+            settingsCard(title: "UPDATES") {
+                Text("v\(store.currentVersion.description)")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            } content: {
+                settingsToggleRow(
+                    title: "Check for updates automatically",
+                    subtitle: nil,
+                    isOn: $store.automaticallyCheckForUpdates
+                )
 
-                    Toggle(isOn: $store.localAPIEnabled) {
-                        Text("Serve live quotas on 127.0.0.1")
-                            .font(.system(size: 11.5))
-                    }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-
-                    HStack(spacing: 6) {
-                        Text("Port")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                        TextField("47821", text: $portDraft)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 11, design: .monospaced))
-                            .frame(width: 72)
-                        Button {
-                            if let parsed = Int(portDraft.trimmingCharacters(in: .whitespaces)) {
-                                if store.applyLocalAPIPort(parsed) {
-                                    portDraft = String(store.localAPIPort)
-                                }
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await store.checkForUpdates(userInitiated: true) }
+                    } label: {
+                        HStack(spacing: 5) {
+                            if case .checking = store.updateState {
+                                ProgressView()
+                                    .controlSize(.mini)
                             } else {
-                                store.skillActionMessage = "Enter a valid port number (1024–65535)."
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                    .font(.system(size: 10, weight: .semibold))
                             }
-                        } label: {
-                            Text("Apply")
+                            Text("Check for Updates Now")
                                 .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 3.5)
-                                .background(Color.accentColor, in: Capsule())
                         }
-                        .buttonStyle(.plain)
-                        Spacer()
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.09), in: Capsule())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(isUpdateBusy)
 
-                    HStack(spacing: 6) {
-                        VStack(alignment: .leading, spacing: 1.5) {
-                            Text("agent-quotas skill")
-                                .font(.system(size: 11, weight: .medium))
-                            Text(skillStatusText)
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(skillStatusColor)
-                        }
+                    Spacer(minLength: 4)
 
-                        Spacer(minLength: 4)
-
-                        Button {
-                            store.installOrRepairSkill()
-                        } label: {
-                            Text(skillButtonLabel)
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(store.skillStatus.isInstalled && !store.skillStatus.needsPortSync ? Color.primary : Color.white)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(
-                                    skillButtonColor,
-                                    in: Capsule()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if let msg = store.skillActionMessage {
-                        Text(msg)
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                Divider()
-
-                // Transparent GitHub Releases Auto-Updater
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Text("Updates")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text("v\(store.currentVersion.description)")
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                    }
-
-                    Toggle(isOn: $store.automaticallyCheckForUpdates) {
-                        Text("Check for updates automatically")
-                            .font(.system(size: 11.5))
-                    }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-
-                    HStack(spacing: 8) {
-                        Button {
-                            Task { await store.checkForUpdates(userInitiated: true) }
-                        } label: {
-                            HStack(spacing: 5) {
-                                if case .checking = store.updateState {
-                                    ProgressView()
-                                        .controlSize(.mini)
-                                } else {
-                                    Image(systemName: "arrow.triangle.2.circlepath")
-                                        .font(.system(size: 10, weight: .semibold))
-                                }
-                                Text("Check for Updates Now")
-                                    .font(.system(size: 11, weight: .medium))
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4.5)
-                            .background(Color.primary.opacity(0.08), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(isUpdateBusy)
-
-                        Spacer(minLength: 4)
-
-                        updateStatusSummaryView
-                    }
-                }
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Alert Icon Preview Mode")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Picker("", selection: $store.simulationMode) {
-                        ForEach(PreviewAlertSimulation.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    Text("Preview how the menu bar icon transitions between live bars, ≤\(store.criticalThresholdPercent)% red alert, 0% depleted bars, and green Ready notifications.")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
+                    updateStatusSummaryView
                 }
             }
+
+            // 4. Icon Preview Mode
+            settingsCard(title: "ICON PREVIEW") {
+                EmptyView()
+            } content: {
+                Picker("", selection: $store.simulationMode) {
+                    ForEach(PreviewAlertSimulation.allCases) { mode in
+                        Text(mode.rawValue).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(maxWidth: .infinity)
+            }
         }
-        .padding(12)
+    }
+
+    // MARK: - Reusable Layout Helpers
+
+    private func settingsCard<HeaderRight: View, Content: View>(
+        title: String,
+        @ViewBuilder headerRight: () -> HeaderRight,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .tracking(0.5)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                headerRight()
+            }
+            .padding(.bottom, 1)
+
+            content()
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9.5)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(0.04))
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(Color.primary.opacity(0.045))
         )
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+    }
+
+    private func settingsToggleRow(
+        title: String,
+        subtitle: String?,
+        isOn: Binding<Bool>
+    ) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.primary.opacity(0.92))
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+        }
+    }
+
+    private var cardDivider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 1)
+            .padding(.vertical, 1)
+    }
+
+    private func applyPortDraft() {
+        if let parsed = Int(portDraft.trimmingCharacters(in: .whitespaces)) {
+            if store.applyLocalAPIPort(parsed) {
+                portDraft = String(store.localAPIPort)
+            }
+        } else {
+            store.skillActionMessage = "Enter a valid port number (1024–65535)."
+        }
     }
 
     private var isUpdateBusy: Bool {
@@ -283,6 +315,8 @@ struct SettingsInlineView: View {
         default: return false
         }
     }
+
+    // MARK: - Status Badges & Labels
 
     @ViewBuilder
     private var updateStatusSummaryView: some View {
@@ -307,10 +341,10 @@ struct SettingsInlineView: View {
                 Task { await store.installAvailableUpdate() }
             } label: {
                 Text("Install v\(release.version.description)")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 3.5)
                     .background(Color(red: 0.09, green: 0.62, blue: 0.84), in: Capsule())
             }
             .buttonStyle(.plain)
@@ -332,7 +366,7 @@ struct SettingsInlineView: View {
     private var apiStatusBadge: some View {
         switch store.localAPIState {
         case .running(let port):
-            HStack(spacing: 3.5) {
+            HStack(spacing: 4) {
                 Circle()
                     .fill(Color.green)
                     .frame(width: 5.5, height: 5.5)
@@ -356,9 +390,9 @@ struct SettingsInlineView: View {
         case .notInstalled:
             return "Not installed in ~/.agents/skills/"
         case .installed(let port):
-            return "Installed · synced to port \(port)"
+            return "Installed · synced to :\(port)"
         case .portOutOfSync(let configured, let expected):
-            return "Port mismatch (config: \(configured), app: \(expected))"
+            return "Out of sync (:\(configured) → :\(expected))"
         }
     }
 
@@ -378,10 +412,17 @@ struct SettingsInlineView: View {
         }
     }
 
-    private var skillButtonColor: Color {
+    private var skillButtonForeground: Color {
+        switch store.skillStatus {
+        case .installed: return .primary
+        case .notInstalled, .portOutOfSync: return .white
+        }
+    }
+
+    private var skillButtonBackground: Color {
         switch store.skillStatus {
         case .notInstalled: return Color(red: 0.44, green: 0.36, blue: 0.88)
-        case .installed: return Color.primary.opacity(0.10)
+        case .installed: return Color.primary.opacity(0.11)
         case .portOutOfSync: return Color.orange
         }
     }

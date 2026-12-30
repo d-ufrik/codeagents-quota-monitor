@@ -34,6 +34,7 @@ public final class AgentSkillInstaller: Sendable {
     public var scriptsDirectory: URL { skillDirectory.appendingPathComponent("scripts", isDirectory: true) }
     public var skillMarkdownURL: URL { skillDirectory.appendingPathComponent("SKILL.md") }
     public var configFileURL: URL { skillDirectory.appendingPathComponent("config.env") }
+    public var cacheFileURL: URL { skillDirectory.appendingPathComponent("quotas.json") }
     public var scriptURL: URL { scriptsDirectory.appendingPathComponent("get-quota.sh") }
 
     public init(baseDirectory: URL? = nil) {
@@ -148,6 +149,9 @@ public final class AgentSkillInstaller: Sendable {
         """
         #!/bin/sh
         # Query live coding agent quotas from CodeAgents Quota Monitor's local HTTP service.
+        # Automatically falls back to the app's local quotas.json cache if loopback TCP is blocked
+        # inside a sandboxed agent runtime (e.g., Codex CLI sandbox).
+        #
         # Usage:
         #   get-quota.sh              # Returns JSON for all agents
         #   get-quota.sh <agent>      # Returns JSON for one agent (codex, agy, antigravity, claude)
@@ -155,6 +159,7 @@ public final class AgentSkillInstaller: Sendable {
 
         SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
         CONFIG_FILE="$SCRIPT_DIR/../config.env"
+        CACHE_FILE="$SCRIPT_DIR/../quotas.json"
 
         HOST="127.0.0.1"
         PORT="\(LocalQuotaAPIServer.defaultPort)"
@@ -167,6 +172,7 @@ public final class AgentSkillInstaller: Sendable {
           [ -n "$CFG_PORT" ] && PORT="$CFG_PORT"
         fi
 
+        AGENT=""
         if [ "$#" -ge 1 ] && [ -n "$1" ]; then
           AGENT="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
           URL="http://${HOST}:${PORT}/quotas/${AGENT}"
@@ -174,13 +180,56 @@ public final class AgentSkillInstaller: Sendable {
           URL="http://${HOST}:${PORT}/quotas"
         fi
 
-        if ! RESPONSE="$(curl -fsS --max-time 3 "$URL" 2>/dev/null)"; then
-          printf 'Error: Could not reach CodeAgents Quota Monitor at %s\n' "$URL" >&2
-          printf 'Make sure CodeAgents Quota Monitor is running and config.env matches its configured port.\n' >&2
-          exit 1
+        # 1. Fast path: live local HTTP loopback API
+        if RESPONSE="$(curl -fsS --max-time 2 "$URL" 2>/dev/null)"; then
+          printf '%s\n' "$RESPONSE"
+          exit 0
         fi
 
-        printf '%s\n' "$RESPONSE"
+        # 2. Sandbox fallback: read the atomically synced quotas.json cache
+        if [ -f "$CACHE_FILE" ]; then
+          if [ -z "$AGENT" ]; then
+            cat "$CACHE_FILE"
+            printf '\n'
+            exit 0
+          fi
+          if command -v python3 >/dev/null 2>&1; then
+            python3 - "$CACHE_FILE" "$AGENT" <<'PYEOF'
+        import json, sys
+        cache_path, alias = sys.argv[1], sys.argv[2].strip().lower()
+        alias_map = {
+            "agy": "antigravity",
+            "antigravity": "antigravity",
+            "gemini": "antigravity",
+            "codex": "codex",
+            "cdx": "codex",
+            "openai": "codex",
+            "claude": "claude",
+            "claude-code": "claude",
+            "claudecode": "claude",
+            "cld": "claude",
+            "anthropic": "claude",
+        }
+        target = alias_map.get(alias)
+        if not target:
+            print(json.dumps({"error": "unknown_agent", "agent": alias, "supported": ["agy", "antigravity", "codex", "claude"]}))
+            sys.exit(1)
+        with open(cache_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        for item in data.get("agents", []):
+            if item.get("agent") == target:
+                print(json.dumps(item, sort_keys=True))
+                sys.exit(0)
+        print(json.dumps({"error": "agent_not_available", "agent": target}))
+        sys.exit(1)
+        PYEOF
+            exit $?
+          fi
+        fi
+
+        printf 'Error: Could not reach CodeAgents Quota Monitor at %s\n' "$URL" >&2
+        printf 'Make sure CodeAgents Quota Monitor is running, config.env matches its port, or allow loopback access.\n' >&2
+        exit 1
         """ + "\n"
     }
 

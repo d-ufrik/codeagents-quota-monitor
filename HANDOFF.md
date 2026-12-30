@@ -1,7 +1,7 @@
 # Project Handoff — `codeagents-quota-monitor`
 
 > **Last Updated:** 2026-12-24  
-> **Current Version:** `v0.5.2`  
+> **Current Version:** `v0.5.3`  
 > **Repository:** `https://github.com/d-ufrik/codeagents-quota-monitor` (MIT License, Open Source)  
 > **Platform:** macOS 14.0+ (Sonoma+), Swift 6, SwiftUI + AppKit (`NSStatusItem` + `NSPopover`, `LSUIElement = true`)
 
@@ -11,9 +11,9 @@ This document is the single source of truth for any developer or AI agent taking
 
 ## 1. Current State Snapshot
 
-- **Latest release tag & `main`:** `v0.5.2`
-- **Local installation:** `/Applications/codeagents-quota-monitor.app` (`v0.5.2`, Universal `arm64` + `x86_64`)
-- **Manual-install fallback copy:** `~/Downloads/codeagents-quota-monitor.app` (`v0.5.2`)
+- **Latest release tag & `main`:** `v0.5.3`
+- **Local installation:** `/Applications/codeagents-quota-monitor.app` (`v0.5.3`, Universal `arm64` + `x86_64`)
+- **Manual-install fallback copy:** `~/Downloads/codeagents-quota-monitor.app` (`v0.5.3`)
 - **Automated tests:** `32` tests across `7` Swift Testing suites (`swift test` — all passing)
 - **Build & Release Pipeline (100% Local — NO GitHub Actions):**
   - **All** testing, Universal `.app` compilation, `.dmg`/`.zip` packaging, `SHA256SUMS.txt` generation, announcement poster rendering, `~/Downloads/` staging, and GitHub Release publishing are executed **locally** via `./scripts/release.sh --version <X.Y.Z> --publish`.
@@ -38,6 +38,7 @@ This document is the single source of truth for any developer or AI agent taking
 | **`v0.5.0`** | 2026-12-29 | Added `LocalQuotaAPIServer` (`127.0.0.1:47821`, `Network.framework`, configurable port) serving cached JSON (`/health`, `/quotas`, `/quotas/{agent}`), `AgentSkillInstaller` managing `~/.agents/skills/agent-quotas/` (`SKILL.md`, `config.env`, single `scripts/get-quota.sh`), one-time popover prompt, always-available Settings install/reinstall/sync controls, and automatic `PORT` sync to `config.env`. |
 | **`v0.5.1`** | 2026-12-29 | Enriched local API JSON with full agent data (`account`, `statusDetail`, `fetchedAt`, group `subtitle`, bucket `windowDurationMinutes`/`isDepleted`/`severity`/`resetInSeconds`/`resetDescription`, and complete `bonusInfo` free reset credit object) and expanded `agent-quotas` `SKILL.md` with full Antigravity & Codex JSON examples and field reference. |
 | **`v0.5.2`** | 2026-12-29 | Redesigned `SettingsInlineView` into 4 clean grouped cards with **Agent Skill & Local API** at the top and all toggles, segmented pickers, and port controls strictly right-aligned. |
+| **`v0.5.3`** | 2026-12-29 | Added atomic `quotas.json` mirror inside `~/.agents/skills/agent-quotas/` and automatic fallback in `scripts/get-quota.sh` so sandboxed agents (like Codex CLI) always get live quota JSON even when `127.0.0.1` TCP loopback is blocked. |
 
 ---
 
@@ -157,7 +158,7 @@ swift build --disable-sandbox && \
 CLANG_MODULE_CACHE_PATH=/tmp/clang-module-cache \
 SWIFT_DRIVER_CACHE_PATH=/tmp/swift-cache \
 SWIFT_BUILD_FLAGS=--disable-sandbox \
-./scripts/release.sh --version 0.5.2 --publish
+./scripts/release.sh --version 0.5.3 --publish
 ```
 
 ### Stage Fallback in `~/Downloads/` & Deploy Locally

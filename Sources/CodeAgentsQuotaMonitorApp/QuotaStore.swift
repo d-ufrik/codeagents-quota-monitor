@@ -148,7 +148,10 @@ public final class QuotaStore {
         self.aggregator = aggregator
         self.updateService = updateService
         self.skillInstaller = skillInstaller
-        self.apiServer = LocalQuotaAPIServer(version: currentVersion.description)
+        self.apiServer = LocalQuotaAPIServer(
+            version: currentVersion.description,
+            cacheFileURL: skillInstaller.cacheFileURL
+        )
         self.currentVersion = currentVersion
 
         let savedInterval = UserDefaults.standard.integer(forKey: "CodeAgentsQuotaMonitor.refreshIntervalSeconds")
@@ -414,6 +417,12 @@ public final class QuotaStore {
     public func installOrRepairSkill() {
         do {
             try skillInstaller.installOrUpdate(port: localAPIPort)
+            apiServer.setCacheFileURL(skillInstaller.cacheFileURL)
+            apiServer.updateSnapshot(
+                snapshots: liveSnapshots,
+                lastUpdated: lastUpdated,
+                nextUpdateAt: nextUpdateAt
+            )
             skillStatus = skillInstaller.status(expectedPort: localAPIPort)
             skillActionMessage = "Installed at ~/.agents/skills/agent-quotas (port \(localAPIPort))"
             hasDismissedSkillPrompt = true

@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.5.3] - 2026-12-29
+
+### Fixed
+- **Sandboxed Agent Support (`quotas.json` Fallback)**: Agents running inside network-restricted sandboxes (such as Codex CLI) can't reach `127.0.0.1` over TCP. `LocalQuotaAPIServer` now atomically mirrors the exact quota JSON snapshot to `~/.agents/skills/agent-quotas/quotas.json` on every refresh, and `scripts/get-quota.sh` tries the live HTTP API first and seamlessly falls back to `quotas.json` when loopback is blocked.
+
 ## [0.5.2] - 2026-12-29
 
 ### Improved

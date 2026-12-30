@@ -314,15 +314,23 @@ public final class LocalQuotaAPIServer: @unchecked Sendable {
     private var snapshots: [AgentQuotaSnapshot] = []
     private var lastUpdated: Date?
     private var nextUpdateAt: Date?
+    private var cacheFileURL: URL?
 
     public var onStateChange: (@Sendable (LocalAPIState) -> Void)?
 
-    public init(version: String) {
+    public init(version: String, cacheFileURL: URL? = nil) {
         self.version = version
+        self.cacheFileURL = cacheFileURL
     }
 
     deinit {
         stop()
+    }
+
+    public func setCacheFileURL(_ url: URL?) {
+        lock.lock()
+        self.cacheFileURL = url
+        lock.unlock()
     }
 
     public func updateSnapshot(
@@ -334,7 +342,26 @@ public final class LocalQuotaAPIServer: @unchecked Sendable {
         self.snapshots = snapshots
         self.lastUpdated = lastUpdated
         self.nextUpdateAt = nextUpdateAt
+        let targetCacheURL = self.cacheFileURL
         lock.unlock()
+
+        if let targetCacheURL, !snapshots.isEmpty {
+            let payload = QuotaAPIRouter.makeAllResponse(
+                snapshots: snapshots,
+                version: version,
+                lastUpdated: lastUpdated,
+                nextUpdateAt: nextUpdateAt
+            )
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            if let data = try? encoder.encode(payload) {
+                let fm = FileManager.default
+                let parent = targetCacheURL.deletingLastPathComponent()
+                if fm.fileExists(atPath: parent.path) {
+                    try? data.write(to: targetCacheURL, options: .atomic)
+                }
+            }
+        }
     }
 
     public func start(port: Int) {

@@ -188,28 +188,28 @@ public final class AgentSkillInstaller: Sendable {
         """
         ---
         name: agent-quotas
-        description: Query live remaining 5-hour/daily and weekly quota levels for local coding agents (Antigravity/agy, Codex, Claude Code) via CodeAgents Quota Monitor's fast local HTTP API. Use when checking your own remaining quota, deciding whether enough budget remains for a long task, comparing usage across agents, or handling rate-limit questions.
+        description: Query live remaining 5-hour/daily and weekly quota levels, per-model-group pools (e.g., Antigravity Gemini vs Claude/GPT), reset countdowns, account/plan metadata, and free reset credits for local coding agents (Antigravity/agy, Codex, Claude Code) via CodeAgents Quota Monitor's fast local HTTP API. Use when checking remaining quota, deciding whether enough budget remains for a long task, comparing usage across model groups or agents, or answering rate-limit / free reset questions.
         ---
 
         # Agent Quotas
 
-        Reads cached, sub-millisecond quota snapshots directly from **CodeAgents Quota Monitor** running on loopback (`127.0.0.1`). No external network calls, no credentials, and zero CLI spawn overhead.
+        Reads complete, cached, sub-millisecond quota snapshots directly from **CodeAgents Quota Monitor** running on loopback (`127.0.0.1`). Zero external network calls, zero credential access, and zero CLI spawn overhead.
 
         ## Quick Usage
 
         Run the single helper script with an optional coding agent name:
 
         ```sh
-        # Query a specific agent
-        ~/.agents/skills/agent-quotas/scripts/get-quota.sh codex
+        # Query a specific agent (returns ALL model groups, buckets, resets, account & bonus info)
         ~/.agents/skills/agent-quotas/scripts/get-quota.sh agy
+        ~/.agents/skills/agent-quotas/scripts/get-quota.sh codex
         ~/.agents/skills/agent-quotas/scripts/get-quota.sh claude
 
         # Query all agents at once
         ~/.agents/skills/agent-quotas/scripts/get-quota.sh
         ```
 
-        ### Supported Agent Aliases
+        ### Supported Agent Aliases (case-insensitive)
 
         | Agent | Accepted Arguments |
         | :--- | :--- |
@@ -217,48 +217,188 @@ public final class AgentSkillInstaller: Sendable {
         | **Codex** | `codex`, `cdx`, `openai` |
         | **Claude Code** | `claude`, `claude-code`, `claudecode`, `cld`, `anthropic` |
 
-        ## JSON Response Schema
+        ## Output Format (Complete JSON)
 
-        ### Single Agent (`get-quota.sh codex`)
+        Every response mirrors **all** information displayed inside CodeAgents Quota Monitor:
+        - Every model group (e.g., Antigravity's **Gemini Models** pool *and* its **Claude and GPT models** pool, with the `subtitle` listing covered models).
+        - Every quota window (`5h` rolling / daily and `7d` weekly), including percentage, fraction, duration, severity (`healthy` / `warning` / `critical`), depleted flag, ISO-8601 `resetAt`, `resetInSeconds`, and human-readable `resetDescription`.
+        - Account & plan metadata (`account.email`, `account.accountType`, `account.planBadge`, `account.detailNote`).
+        - Bonus / free reset credit details (`bonusCredit` + full `bonusInfo` object with `title`, `summary`, `howToUse`, `expiresAt`, and `actionURL`).
+
+        ### Example: Antigravity (`get-quota.sh agy`)
 
         ```json
         {
+          "account": {
+            "accountType": "Google OAuth",
+            "detailNote": null,
+            "email": "alex.dev@example.com",
+            "planBadge": "Google AI"
+          },
+          "accountType": "Google OAuth",
           "active": true,
-          "accountType": "ChatGPT",
-          "agent": "codex",
-          "bonusCredit": "1 free reset credit",
-          "cliName": "codex",
-          "displayName": "Codex",
+          "agent": "antigravity",
+          "bonusCredit": null,
+          "bonusInfo": null,
+          "cliName": "agy",
+          "detailNote": null,
+          "displayName": "Antigravity",
+          "fetchedAt": "2026-12-30T03:45:00Z",
           "groups": [
             {
-              "id": "codex",
-              "name": "Codex Usage",
               "buckets": [
                 {
-                  "id": "codex-primary",
-                  "remainingFraction": 0.84,
-                  "remainingPercent": 84.0,
-                  "resetAt": "2026-12-30T03:45:00Z",
-                  "title": "5h Limit",
-                  "window": "5h"
+                  "id": "gemini-5h",
+                  "isDepleted": false,
+                  "remainingFraction": 0.772,
+                  "remainingPercent": 77.2,
+                  "resetAt": "2026-12-30T08:13:05Z",
+                  "resetDescription": "in 4h 28m · 02:13",
+                  "resetInSeconds": 16085,
+                  "severity": "healthy",
+                  "statusText": null,
+                  "title": "Five Hour Limit Remaining",
+                  "window": "5h",
+                  "windowDurationMinutes": 300,
+                  "windowLabel": "5h / Daily"
+                },
+                {
+                  "id": "gemini-weekly",
+                  "isDepleted": false,
+                  "remainingFraction": 0.792,
+                  "remainingPercent": 79.2,
+                  "resetAt": "2027-01-01T23:21:36Z",
+                  "resetDescription": "in 2d 19h · Jan 1, 17:21",
+                  "resetInSeconds": 243396,
+                  "severity": "healthy",
+                  "statusText": null,
+                  "title": "Weekly Limit Remaining",
+                  "window": "7d",
+                  "windowDurationMinutes": 10080,
+                  "windowLabel": "Weekly"
                 }
-              ]
+              ],
+              "id": "gemini-models",
+              "name": "Gemini Models",
+              "subtitle": "Gemini Neon, Gemini Carbon, Gemini Helium, Gemini Hydrogen, Orchestrator"
+            },
+            {
+              "buckets": [
+                {
+                  "id": "3p-5h",
+                  "isDepleted": false,
+                  "remainingFraction": 1.0,
+                  "remainingPercent": 100.0,
+                  "resetAt": null,
+                  "resetDescription": "Quota available",
+                  "resetInSeconds": null,
+                  "severity": "healthy",
+                  "statusText": "Quota available",
+                  "title": "Five Hour Limit Remaining",
+                  "window": "5h",
+                  "windowDurationMinutes": 300,
+                  "windowLabel": "5h / Daily"
+                },
+                {
+                  "id": "3p-weekly",
+                  "isDepleted": false,
+                  "remainingFraction": 1.0,
+                  "remainingPercent": 100.0,
+                  "resetAt": null,
+                  "resetDescription": "Quota available",
+                  "resetInSeconds": null,
+                  "severity": "healthy",
+                  "statusText": "Quota available",
+                  "title": "Weekly Limit Remaining",
+                  "window": "7d",
+                  "windowDurationMinutes": 10080,
+                  "windowLabel": "Weekly"
+                }
+              ],
+              "id": "claude-and-gpt-models",
+              "name": "Claude and GPT models",
+              "subtitle": "Claude Opus 5.5, Claude Sonnet 5.5"
             }
           ],
-          "lowestShortTermPercent": 84.0,
-          "lowestWeeklyPercent": 92.0,
-          "planBadge": "Plus",
-          "status": "active"
+          "lowestShortTermPercent": 77.2,
+          "lowestWeeklyPercent": 79.2,
+          "planBadge": "Google AI",
+          "status": "active",
+          "statusDetail": null
         }
         ```
 
-        ### Key Fields
+        ### Example: Codex (`get-quota.sh codex`) with Free Reset Credit
 
-        - `active` (`bool`): `true` when signed in with live quota data.
-        - `status` (`string`): `active`, `inactive`, `cli_missing`, `not_installed`, or `error`.
-        - `lowestShortTermPercent` / `lowestWeeklyPercent` (`number | null`): Lowest remaining percentage (`0`–`100`) across all model groups for the `5h / Daily` and `7d Weekly` windows.
-        - `groups[].buckets[]`: Per-window breakdown including `remainingPercent`, `remainingFraction`, and ISO-8601 `resetAt`.
-        - `bonusCredit` (`string | null`): Present when the provider offers banked reset credits (e.g., Codex).
+        ```json
+        {
+          "account": {
+            "accountType": "ChatGPT",
+            "detailNote": "GPT-6-Luna (reasoning high)",
+            "email": "builder@example.dev",
+            "planBadge": "Plus"
+          },
+          "active": true,
+          "agent": "codex",
+          "bonusCredit": "1 free reset credit",
+          "bonusInfo": {
+            "actionLabel": "Open Usage Settings",
+            "actionURL": "https://chatgpt.com/codex/settings/usage",
+            "expiresAt": "2027-01-05T00:00:00Z",
+            "howToUse": "Run /usage in Codex CLI → Redeem reset, or redeem in Codex Usage settings.",
+            "label": "1 free reset credit",
+            "summary": "Instantly restores your 5h and Weekly Codex limits back to 100% when you hit a cap.",
+            "title": "Full reset (Weekly + 5 hr)"
+          },
+          "groups": [
+            {
+              "buckets": [
+                {
+                  "id": "codex-primary",
+                  "isDepleted": false,
+                  "remainingFraction": 0.81,
+                  "remainingPercent": 81.0,
+                  "resetAt": "2026-12-30T06:40:18Z",
+                  "resetDescription": "in 2h 55m · 00:40",
+                  "resetInSeconds": 10518,
+                  "severity": "healthy",
+                  "title": "5h Limit",
+                  "window": "5h",
+                  "windowDurationMinutes": 300,
+                  "windowLabel": "5h / Daily"
+                }
+              ],
+              "id": "codex",
+              "name": "Codex Usage",
+              "subtitle": null
+            }
+          ],
+          "lowestShortTermPercent": 81.0,
+          "lowestWeeklyPercent": 97.0,
+          "status": "active",
+          "statusDetail": null
+        }
+        ```
+
+        ### Field Reference
+
+        | Field | Type | Description |
+        | :--- | :--- | :--- |
+        | `agent` | `string` | Canonical ID: `antigravity`, `codex`, or `claude`. |
+        | `active` | `bool` | `true` when signed in with live quota data. |
+        | `status` | `string` | `active`, `inactive`, `cli_missing`, `not_installed`, or `error`. |
+        | `statusDetail` | `string \\| null` | Reason when not `active` (e.g., missing CLI, signed out, or error message). |
+        | `account` | `object \\| null` | `{ email, accountType, planBadge, detailNote }`. |
+        | `lowestShortTermPercent` | `number \\| null` | Tightest remaining `%` across all `5h / Daily` buckets for this agent. |
+        | `lowestWeeklyPercent` | `number \\| null` | Tightest remaining `%` across all `7d Weekly` buckets for this agent. |
+        | `groups[]` | `array` | Every model pool exposed by the agent (e.g., Google/Gemini vs Claude/GPT). |
+        | `groups[].subtitle` | `string \\| null` | Models included in that pool. |
+        | `groups[].buckets[]` | `array` | Individual limit windows (`remainingPercent`, `remainingFraction`, `isDepleted`, `severity`, `resetAt`, `resetInSeconds`, `resetDescription`). |
+        | `bonusCredit` | `string \\| null` | Short badge text for available free reset credits (e.g., `"1 free reset credit"`). |
+        | `bonusInfo` | `object \\| null` | Full free reset credit details (`label`, `title`, `summary`, `howToUse`, `expiresAt`, `actionURL`, `actionLabel`). |
+        | `fetchedAt` | `string` | ISO-8601 timestamp when this agent's data was last fetched. |
+
+        > Calling `get-quota.sh` with **no arguments** returns `{ version, lastUpdated, nextUpdateAt, agents: [...] }` using the exact same per-agent schema above.
 
         ## Configuration (`config.env`)
 

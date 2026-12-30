@@ -24,18 +24,27 @@ struct LocalAPIAndSkillTests {
             AgentQuotaSnapshot(
                 agent: .codex,
                 status: .active,
-                account: AccountInfo(email: "builder@example.dev", accountType: "ChatGPT", planBadge: "Plus"),
+                account: AccountInfo(email: "builder@example.dev", accountType: "ChatGPT", planBadge: "Plus", detailNote: "GPT-6-Luna (reasoning high)"),
                 groups: [
                     QuotaGroup(
                         id: "codex",
                         name: "Codex Usage",
                         buckets: [
-                            QuotaBucket(id: "c-5h", title: "5h Limit", windowKind: .shortTerm, remainingFraction: 0.84, resetAt: now.addingTimeInterval(7200)),
-                            QuotaBucket(id: "c-7d", title: "Weekly Limit", windowKind: .weekly, remainingFraction: 0.92, resetAt: now.addingTimeInterval(172800))
+                            QuotaBucket(id: "c-5h", title: "5h Limit", windowKind: .shortTerm, windowDurationMinutes: 300, remainingFraction: 0.84, resetAt: now.addingTimeInterval(7200)),
+                            QuotaBucket(id: "c-7d", title: "Weekly Limit", windowKind: .weekly, windowDurationMinutes: 10080, remainingFraction: 0.92, resetAt: now.addingTimeInterval(172800))
                         ]
                     )
                 ],
-                bonusBadge: "1 free reset credit"
+                bonusBadge: "1 free reset credit",
+                bonusInfo: BonusCreditInfo(
+                    label: "1 free reset credit",
+                    title: "Full reset (Weekly + 5 hr)",
+                    summary: "Instantly restores your 5h and Weekly Codex limits back to 100%.",
+                    howToUse: "Run /usage in Codex CLI → Redeem reset.",
+                    expiresAt: now.addingTimeInterval(86400 * 5),
+                    actionURL: URL(string: "https://chatgpt.com/codex/settings/usage"),
+                    actionLabel: "Open Usage Settings"
+                )
             ),
             AgentQuotaSnapshot(agent: .claude, status: .inactive(reason: "No active account"))
         ]
@@ -105,6 +114,12 @@ struct LocalAPIAndSkillTests {
         let codex = try decoder.decode(QuotaAPIAgentPayload.self, from: codexResp.body)
         #expect(codex.agent == "codex")
         #expect(codex.bonusCredit == "1 free reset credit")
+        #expect(codex.bonusInfo?.title == "Full reset (Weekly + 5 hr)")
+        #expect(codex.bonusInfo?.actionURL == "https://chatgpt.com/codex/settings/usage")
+        #expect(codex.account?.detailNote == "GPT-6-Luna (reasoning high)")
+        #expect(codex.groups[0].buckets[0].windowDurationMinutes == 300)
+        #expect(codex.groups[0].buckets[0].severity == "healthy")
+        #expect(codex.groups[0].buckets[0].isDepleted == false)
 
         // /quotas/unknown -> 404
         let unknown = QuotaAPIRouter.handle(

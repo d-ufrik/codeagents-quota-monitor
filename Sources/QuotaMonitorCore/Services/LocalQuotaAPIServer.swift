@@ -3,19 +3,43 @@ import Network
 
 // MARK: - Lightweight Local Quota API Payloads
 
+public struct QuotaAPIBonusCreditPayload: Codable, Sendable, Equatable {
+    public let label: String
+    public let title: String
+    public let summary: String
+    public let howToUse: String
+    public let expiresAt: String?
+    public let actionURL: String?
+    public let actionLabel: String?
+}
+
+public struct QuotaAPIAccountPayload: Codable, Sendable, Equatable {
+    public let email: String?
+    public let accountType: String
+    public let planBadge: String?
+    public let detailNote: String?
+}
+
 public struct QuotaAPIBucketPayload: Codable, Sendable, Equatable {
     public let id: String
     public let title: String
     public let window: String
+    public let windowLabel: String
+    public let windowDurationMinutes: Int?
     public let remainingFraction: Double
     public let remainingPercent: Double
+    public let isDepleted: Bool
+    public let severity: String
     public let resetAt: String?
+    public let resetInSeconds: Int?
+    public let resetDescription: String
     public let statusText: String?
 }
 
 public struct QuotaAPIGroupPayload: Codable, Sendable, Equatable {
     public let id: String
     public let name: String
+    public let subtitle: String?
     public let buckets: [QuotaAPIBucketPayload]
 }
 
@@ -24,12 +48,17 @@ public struct QuotaAPIAgentPayload: Codable, Sendable, Equatable {
     public let displayName: String
     public let cliName: String
     public let status: String
+    public let statusDetail: String?
     public let active: Bool
     public let accountType: String?
     public let planBadge: String?
+    public let detailNote: String?
+    public let account: QuotaAPIAccountPayload?
     public let lowestShortTermPercent: Double?
     public let lowestWeeklyPercent: Double?
     public let bonusCredit: String?
+    public let bonusInfo: QuotaAPIBonusCreditPayload?
+    public let fetchedAt: String
     public let groups: [QuotaAPIGroupPayload]
 }
 
@@ -68,36 +97,88 @@ public enum QuotaAPIRouter {
         snapshots: [AgentQuotaSnapshot],
         version: String,
         lastUpdated: Date?,
-        nextUpdateAt: Date?
+        nextUpdateAt: Date?,
+        now: Date = Date()
     ) -> QuotaAPIAllResponse {
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
 
         let agentPayloads = snapshots.map { snap -> QuotaAPIAgentPayload in
             let statusLabel: String
+            let statusDetail: String?
             switch snap.status {
-            case .active: statusLabel = "active"
-            case .inactive: statusLabel = "inactive"
-            case .cliMissing: statusLabel = "cli_missing"
-            case .notInstalled: statusLabel = "not_installed"
-            case .error: statusLabel = "error"
+            case .active:
+                statusLabel = "active"
+                statusDetail = nil
+            case .inactive(let reason):
+                statusLabel = "inactive"
+                statusDetail = reason
+            case .cliMissing(let detectedApp):
+                statusLabel = "cli_missing"
+                statusDetail = "\(detectedApp) installed; \(snap.agent.cliName) CLI missing"
+            case .notInstalled:
+                statusLabel = "not_installed"
+                statusDetail = "\(snap.agent.cliName) CLI not found"
+            case .error(let message):
+                statusLabel = "error"
+                statusDetail = message
             }
 
             let groups = snap.groups.map { group in
                 QuotaAPIGroupPayload(
                     id: group.id,
                     name: group.name,
+                    subtitle: group.subtitle,
                     buckets: group.buckets.map { b in
-                        QuotaAPIBucketPayload(
+                        let sev = b.severity()
+                        let sevString: String = switch sev {
+                        case .healthy: "healthy"
+                        case .warning: "warning"
+                        case .critical: "critical"
+                        }
+                        let secsUntilReset = b.resetAt.map { max(0, Int($0.timeIntervalSince(now).rounded())) }
+                        return QuotaAPIBucketPayload(
                             id: b.id,
                             title: b.title,
                             window: b.windowKind.shortBadge,
+                            windowLabel: b.windowKind.displayLabel,
+                            windowDurationMinutes: b.windowDurationMinutes,
                             remainingFraction: b.remainingFraction,
                             remainingPercent: (b.remainingFraction * 1000.0).rounded() / 10.0,
+                            isDepleted: b.isDepleted,
+                            severity: sevString,
                             resetAt: b.resetAt.map { iso.string(from: $0) },
+                            resetInSeconds: secsUntilReset,
+                            resetDescription: QuotaFormatting.resetDescription(
+                                for: b.resetAt,
+                                statusText: b.statusText,
+                                windowKind: b.windowKind,
+                                now: now
+                            ),
                             statusText: b.statusText
                         )
                     }
+                )
+            }
+
+            let accountPayload = snap.account.map { acc in
+                QuotaAPIAccountPayload(
+                    email: acc.email,
+                    accountType: acc.accountType,
+                    planBadge: acc.planBadge,
+                    detailNote: acc.detailNote
+                )
+            }
+
+            let bonusPayload = snap.bonusInfo.map { info in
+                QuotaAPIBonusCreditPayload(
+                    label: info.label,
+                    title: info.title,
+                    summary: info.summary,
+                    howToUse: info.howToUse,
+                    expiresAt: info.expiresAt.map { iso.string(from: $0) },
+                    actionURL: info.actionURL?.absoluteString,
+                    actionLabel: info.actionLabel
                 )
             }
 
@@ -109,12 +190,17 @@ public enum QuotaAPIRouter {
                 displayName: snap.agent.displayName,
                 cliName: snap.agent.cliName,
                 status: statusLabel,
+                statusDetail: statusDetail,
                 active: snap.status.isActive,
                 accountType: snap.account?.accountType,
                 planBadge: snap.account?.planBadge,
+                detailNote: snap.account?.detailNote,
+                account: accountPayload,
                 lowestShortTermPercent: shortPct,
                 lowestWeeklyPercent: weeklyPct,
                 bonusCredit: snap.bonusBadge,
+                bonusInfo: bonusPayload,
+                fetchedAt: iso.string(from: snap.fetchedAt),
                 groups: groups
             )
         }

@@ -2,6 +2,12 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.5.1] - 2026-12-29
+
+### Improved
+- **Complete Agent Quota JSON Payload**: Enriched the local HTTP API (`/quotas` and `/quotas/{agent}`) to return every detail shown in the app — full `account` object (`email`, `accountType`, `planBadge`, `detailNote`), `statusDetail`, `fetchedAt`, per-group `subtitle` (models sharing each pool, e.g., Antigravity's Gemini vs Claude/GPT pools), per-bucket `windowLabel`, `windowDurationMinutes`, `isDepleted`, `severity`, `resetInSeconds`, `resetDescription`, and the complete `bonusInfo` free reset credit object (`label`, `title`, `summary`, `howToUse`, `expiresAt`, `actionURL`, `actionLabel`).
+- **Expanded `agent-quotas` `SKILL.md` Output Reference**: Documented complete annotated JSON examples for both Antigravity (`agy`, showing both Gemini and Claude/GPT pools) and Codex (`codex`, showing full free reset credit metadata) plus a field-by-field reference table.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

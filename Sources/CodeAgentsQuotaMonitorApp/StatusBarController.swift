@@ -14,6 +14,20 @@ final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDeleg
     private var appearanceObservation: NSKeyValueObservation?
     private var tooltipTimer: Timer?
 
+    private struct IconRenderKey: Equatable {
+        let modeDescription: String
+        let isDarkMenuBar: Bool
+        let style: MenuBarDisplayStyle
+        let shortFractions: [Int?]
+        let weeklyFractions: [Int?]
+        let shortDepleted: [Bool]
+        let weeklyDepleted: [Bool]
+    }
+
+    private var lastIconKey: IconRenderKey?
+    private var lastTooltip: String?
+    private var lastIsDarkMenuBar: Bool?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
@@ -28,7 +42,10 @@ final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDeleg
 
             appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
                 Task { @MainActor [weak self] in
-                    self?.updateStatusItem()
+                    guard let self, let btn = self.statusItem?.button else { return }
+                    let isDark = btn.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    guard isDark != self.lastIsDarkMenuBar else { return }
+                    self.updateStatusItem()
                 }
             }
         }
@@ -43,11 +60,12 @@ final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDeleg
         pop.contentViewController = hosting
         self.popover = pop
 
-        // Refresh relative "Updated Xm ago" tooltip text & prune 15m-expired Ready capsules every 30s
-        tooltipTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+        // Prune 15m-expired Ready capsules every 60s and update tooltip only if text changed.
+        tooltipTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.store.pruneExpiredReadyNotifications()
-                self?.updateTooltipOnly()
+                guard let self else { return }
+                self.store.pruneExpiredReadyNotifications()
+                self.updateTooltipOnly()
             }
         }
 
@@ -78,21 +96,52 @@ final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDeleg
         }
     }
 
+    private func makeIconKey(summary: AggregatedQuotaSummary, style: MenuBarDisplayStyle, isDark: Bool) -> IconRenderKey {
+        let metrics = MenuBarIconRenderer.describe(summary: summary, style: style)
+        let active = summary.agentStats.filter(\.isActive)
+        return IconRenderKey(
+            modeDescription: metrics.modeDescription,
+            isDarkMenuBar: isDark,
+            style: style,
+            shortFractions: active.map { $0.shortTermFraction.map { Int(($0 * 100.0).rounded()) } },
+            weeklyFractions: active.map { $0.weeklyFraction.map { Int(($0 * 100.0).rounded()) } },
+            shortDepleted: active.map(\.shortTermDepleted),
+            weeklyDepleted: active.map(\.weeklyDepleted)
+        )
+    }
+
     private func updateStatusItem() {
         guard let button = statusItem?.button else { return }
 
         let isDark = button.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let image = MenuBarIconRenderer.render(
-            summary: store.summary,
-            style: store.menuBarDisplayStyle,
-            isDarkMenuBar: isDark
-        )
-        button.image = image
-        button.toolTip = buildTooltip()
+        lastIsDarkMenuBar = isDark
+
+        let currentSummary = store.summary
+        let style = store.menuBarDisplayStyle
+        let key = makeIconKey(summary: currentSummary, style: style, isDark: isDark)
+
+        // Never reassign button.image unless the visual icon state actually changed;
+        // redundant assignments trigger macOS NSStatusItem replicant snapshot redraws.
+        if key != lastIconKey {
+            lastIconKey = key
+            let image = MenuBarIconRenderer.render(
+                summary: currentSummary,
+                style: style,
+                isDarkMenuBar: isDark
+            )
+            button.image = image
+        }
+
+        updateTooltipOnly()
     }
 
     private func updateTooltipOnly() {
-        statusItem?.button?.toolTip = buildTooltip()
+        guard let button = statusItem?.button else { return }
+        let nextTooltip = buildTooltip()
+        if nextTooltip != lastTooltip {
+            lastTooltip = nextTooltip
+            button.toolTip = nextTooltip
+        }
     }
 
     private func buildTooltip() -> String {

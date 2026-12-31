@@ -98,47 +98,93 @@ public enum MenuBarIconRenderer {
         return "\(primary.agent.shortCode) \(primary.windowKind.shortBadge) \(word)\(extra)"
     }
 
-    /// Renders an `NSImage` ready for `NSStatusItem` / `MenuBarExtra`.
+    /// Renders a pre-rasterized 2x Retina `NSImage` backed by an `NSBitmapImageRep`
+    /// so macOS `NSStatusItem` never re-executes CoreGraphics drawing handlers during replicant snapshots.
     public static func render(
         summary: AggregatedQuotaSummary,
         style: MenuBarDisplayStyle = .allAgents,
         isDarkMenuBar: Bool = true,
         forceNonTemplateColor: Bool = false
     ) -> NSImage {
+        let rawImage: NSImage
         switch summary.menuBarPresentation {
         case .criticalCapsule:
-            return renderCriticalAlertPill(summary: summary)
+            rawImage = renderCriticalAlertPill(summary: summary)
         case .readyCapsule:
-            return renderReadyNotificationPill(summary: summary)
+            rawImage = renderReadyNotificationPill(summary: summary)
         case .bars:
             let stats = activeStats(from: summary)
             if stats.isEmpty {
-                return renderIdleNoAccountIcon(
+                rawImage = renderIdleNoAccountIcon(
                     isTemplate: !forceNonTemplateColor,
                     isDarkMenuBar: isDarkMenuBar
                 )
-            }
-            let accentSeverity = summary.overallSeverity
-            let hasColorAccent = accentSeverity != .healthy
-            let isTemplate = !hasColorAccent && !forceNonTemplateColor
+            } else {
+                let accentSeverity = summary.overallSeverity
+                let hasColorAccent = accentSeverity != .healthy
+                let isTemplate = !hasColorAccent && !forceNonTemplateColor
 
-            switch style {
-            case .singleIcon:
-                return renderSingleUnifiedIcon(
-                    stats: stats,
-                    accentSeverity: accentSeverity,
-                    isTemplate: isTemplate,
-                    isDarkMenuBar: isDarkMenuBar
-                )
-            case .allAgents:
-                return renderAllAgentsMultiBarIcon(
-                    stats: stats,
-                    accentSeverity: accentSeverity,
-                    isTemplate: isTemplate,
-                    isDarkMenuBar: isDarkMenuBar
-                )
+                switch style {
+                case .singleIcon:
+                    rawImage = renderSingleUnifiedIcon(
+                        stats: stats,
+                        accentSeverity: accentSeverity,
+                        isTemplate: isTemplate,
+                        isDarkMenuBar: isDarkMenuBar
+                    )
+                case .allAgents:
+                    rawImage = renderAllAgentsMultiBarIcon(
+                        stats: stats,
+                        accentSeverity: accentSeverity,
+                        isTemplate: isTemplate,
+                        isDarkMenuBar: isDarkMenuBar
+                    )
+                }
             }
         }
+        return rasterizeRetina(rawImage, scale: 2.0)
+    }
+
+    private static func rasterizeRetina(_ source: NSImage, scale: CGFloat = 2.0) -> NSImage {
+        let ptSize = source.size
+        let pxW = max(1, Int(ceil(ptSize.width * scale)))
+        let pxH = max(1, Int(ceil(ptSize.height * scale)))
+
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: pxW,
+            pixelsHigh: pxH,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            return source
+        }
+        rep.size = ptSize
+
+        NSGraphicsContext.saveGraphicsState()
+        if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
+            NSGraphicsContext.current = ctx
+            ctx.imageInterpolation = .high
+            source.draw(
+                in: NSRect(origin: .zero, size: ptSize),
+                from: .zero,
+                operation: .copy,
+                fraction: 1.0
+            )
+            ctx.flushGraphics()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        let result = NSImage(size: ptSize)
+        result.addRepresentation(rep)
+        result.isTemplate = source.isTemplate
+        result.cacheMode = .always
+        return result
     }
 
     private static func activeStats(from summary: AggregatedQuotaSummary) -> [AgentMenuBarStat] {

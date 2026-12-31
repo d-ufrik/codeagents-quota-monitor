@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.5.4] - 2026-12-31
+
+### Fixed
+- **Eliminated ~100% Idle CPU Usage (`NSStatusItem` Replicant Loop)**: Profiling the live app revealed macOS `NSStatusItem._updateReplicants` repeatedly re-executing the lazy CoreGraphics `NSImage` drawing handler. `MenuBarIconRenderer` now pre-rasterizes icons once to a cached 2x Retina `NSBitmapImageRep` (`cacheMode = .always`), and `StatusBarController` deduplicates `button.image`, `button.toolTip`, and `effectiveAppearance` updates so the app uses near-0% CPU when idle.
+
 ## [0.5.3] - 2026-12-29
 
 ### Fixed

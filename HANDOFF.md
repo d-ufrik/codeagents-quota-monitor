@@ -132,7 +132,12 @@ Every contributor or agent shipping changes **MUST** follow all of these rules:
    - Keep the `curl ... | sh` YOLO installer command in `README.md` only — the HTML announcement poster advertises the `.app` download without copyable shell commands.
 5. **Mandatory Local Staging (`~/Downloads/`) & Deployment**:
    - On every release, place the latest built `codeagents-quota-monitor.app` in **`~/Downloads/codeagents-quota-monitor.app`** (manual fallback if auto-update ever fails), install into `/Applications/codeagents-quota-monitor.app`, relaunch it, and verify `CFBundleShortVersionString`.
-6. **Periodic Handoff Documentation**:
+6. **Mandatory Aether Flash Validation & Performance Bug Audit**:
+   - Before shipping **any** code change or release, **always delegate validation/verification to Aether Flash** (`aether-flash-delegate` skill) to audit the diff for:
+     - **macOS `NSStatusItem` / AppKit CPU spins**: Never pass lazy `NSImage(size:flipped:drawingHandler:)` objects to `NSStatusItem.button.image` — always pre-rasterize to a cached `NSBitmapImageRep` (`cacheMode = .always`). Deduplicate `button.image`, `button.toolTip`, and `effectiveAppearance` KVO assignments so no-op updates never trigger replicant snapshot loops.
+     - **Timer / observation loops**: Ensure timers, `withObservationTracking` blocks, and `TimelineView` schedules never self-trigger or run faster than needed.
+     - **Subprocess / memory / concurrency bugs**: Check timeouts, task cancellation, `Sendable` safety, and proper cleanup of processes and `NWListener`/file handles.
+7. **Mandatory Handoff Documentation**:
    - Update **`HANDOFF.md`** (and `docs/ARCHITECTURE.md` if modules/flows changed) whenever shipping a release or significant architectural change.
 
 ---
@@ -174,6 +179,7 @@ open /Applications/codeagents-quota-monitor.app
 
 ## 6. Known Technical Gotchas
 
+- **Lazy `NSImage(drawingHandler:)` + `NSStatusItem` ~100% CPU bug (`v0.5.4`)**: On macOS 26, assigning a block-backed `NSImage(size:flipped:drawingHandler:)` to `NSStatusItem.button.image` and reassigning `button.image`/`button.toolTip` unconditionally caused `NSStatusItem._updateReplicants` → `_redrawReplicantSnapshot` to spin at **~99.7% CPU**. Always return a pre-rasterized 2x Retina `NSBitmapImageRep` (`cacheMode = .always`) from `MenuBarIconRenderer.render(...)` and deduplicate every `StatusBarController` property write with `IconRenderKey` / string equality.
 - **Why `NSStatusItem` + `NSPopover` instead of SwiftUI `MenuBarExtra`**: `MenuBarExtra` ignores `.help(...)` hover tooltips and flattens colored menu bar text; `StatusBarController` gives exact native tooltips, Retina CoreGraphics `NSImage` template/non-template control, and `NSPopoverDelegate.popoverDidClose`.
 - **Avoid nested `.popover(...)` inside `NSPopover`**: A nested SwiftUI popover inside a transient `NSPopover` often dismisses the parent popover or clips at screen edges. Use inline animated cards (like the `(i)` Codex credit guide in `AgentCardView.swift`).
 - **Live relative timers**: `QuotaPopoverView` wraps its body in `TimelineView(.periodic(from: .now, by: 15))` so relative countdowns stay mathematically locked to wall-clock time across hours/days of uptime. Always pass `fixedNow` in headless screenshot previews.

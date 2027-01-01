@@ -96,6 +96,7 @@ public enum QuotaFormatting {
     public static func menuBarTooltip(
         snapshots: [AgentQuotaSnapshot],
         summary: AggregatedQuotaSummary,
+        menuBarDisplayStyle: MenuBarDisplayStyle = .singleIcon,
         criticalThresholdPercent: Int = 10,
         lastUpdated: Date? = nil,
         now: Date = Date()
@@ -128,6 +129,18 @@ public enum QuotaFormatting {
                     lines.append("CodeAgents Quota Monitor · Low Quota (≤25%)")
                 case .critical:
                     lines.append("CodeAgents Quota Monitor · Low Quota (≤\(criticalThresholdPercent)%)")
+                }
+            }
+
+            let activeStats = summary.agentStats.filter(\.isActive)
+            if !activeStats.isEmpty {
+                let columns = menuBarDisplayStyle == .singleIcon ? activeStats.prefix(3) : activeStats[...]
+                let order = columns.map(\.agent.shortCode).joined(separator: " | ")
+                switch menuBarDisplayStyle {
+                case .singleIcon:
+                    lines.append("Bars: Top 5h · Bottom 7d (\(order))")
+                case .allAgents:
+                    lines.append("Layout: Top 5h · Bottom 7d (\(order))")
                 }
             }
         }

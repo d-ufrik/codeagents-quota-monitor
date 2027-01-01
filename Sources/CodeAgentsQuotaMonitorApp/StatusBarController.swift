@@ -148,6 +148,7 @@ final class StatusBarController: NSObject, NSApplicationDelegate, NSPopoverDeleg
         QuotaFormatting.menuBarTooltip(
             snapshots: store.visibleSnapshots,
             summary: store.summary,
+            menuBarDisplayStyle: store.menuBarDisplayStyle,
             criticalThresholdPercent: store.criticalThresholdPercent,
             lastUpdated: store.lastUpdated
         )

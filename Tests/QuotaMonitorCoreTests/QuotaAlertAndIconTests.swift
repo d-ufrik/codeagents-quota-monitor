@@ -147,16 +147,28 @@ struct QuotaAlertAndIconTests {
         let tooltip = QuotaFormatting.menuBarTooltip(
             snapshots: snapshots,
             summary: summary,
+            menuBarDisplayStyle: .singleIcon,
             criticalThresholdPercent: 10,
             lastUpdated: now,
             now: now
         )
 
         #expect(tooltip.contains("CodeAgents Quota Monitor · Healthy"))
+        #expect(tooltip.contains("Bars: Top 5h · Bottom 7d (AGY | CDX)"))
         #expect(tooltip.contains("Antigravity (Google AI): 5h 45% · 7d 84%"))
         #expect(tooltip.contains("Codex (Plus): 5h 100% · 7d 99%"))
         #expect(tooltip.contains("Claude Code: No active account"))
         #expect(tooltip.contains("Updated just now"))
+
+        let perAgentTooltip = QuotaFormatting.menuBarTooltip(
+            snapshots: snapshots,
+            summary: summary,
+            menuBarDisplayStyle: .allAgents,
+            criticalThresholdPercent: 10,
+            lastUpdated: now,
+            now: now
+        )
+        #expect(perAgentTooltip.contains("Layout: Top 5h · Bottom 7d (AGY | CDX)"))
     }
 
     @Test("Reset countdown stays mathematically consistent with wall-clock time as clock advances")

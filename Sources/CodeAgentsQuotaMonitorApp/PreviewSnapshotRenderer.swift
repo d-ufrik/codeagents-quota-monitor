@@ -336,7 +336,7 @@ enum PreviewSnapshotRenderer {
         earlyResetSummary: AggregatedQuotaSummary? = nil
     ) -> some View {
         var states: [(title: String, subtitle: String, summary: AggregatedQuotaSummary, style: MenuBarDisplayStyle)] = [
-            ("Single Icon · Healthy", "One compact glyph (Left=5h, Right=7d · active rows)", healthySummary, .singleIcon),
+            ("Single Icon · Healthy", "One compact glyph (Top=5h, Bottom=7d · agent columns)", healthySummary, .singleIcon),
             ("Single Icon · 0% Depleted", "Depleted cell turns empty red; other agents stay live", depletedSummary, .singleIcon),
             ("Per-Agent · Healthy", "Active agents only (A & C; inactive omitted)", healthySummary, .allAgents),
             ("Per-Agent · 0% Depleted", "Live A & C 7d bars stay visible beside empty red 5h bar", depletedSummary, .allAgents),

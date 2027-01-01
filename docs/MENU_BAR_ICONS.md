@@ -23,14 +23,14 @@ Fits the exact footprint of a single macOS menu bar icon (`30 × 18 pt`) while s
 
 ```text
 ┌──────────┬──────────┐
-│ ████░░░░ │ ████████ │  ← Row 1: Antigravity  (Left = 5h | Right = 7d)
-│ ████████ │ ████████ │  ← Row 2: Codex        (Left = 5h | Right = 7d)
+│ ████░░░░ │ ████████ │  ← Top row:    5h / Daily  (AGY | CDX)
+│ ████████ │ ████████ │  ← Bottom row: 7d Weekly   (AGY | CDX)
 └──────────┴──────────┘
 ```
 
-- **Left column** = `5h / Daily` rolling quota.
-- **Right column** = `7d` weekly quota.
-- **Rows (top to bottom)** = active accounts only (inactive/signed-out agents are omitted; when you sign into Claude Code, its row appears automatically).
+- **Top row** = `5h / Daily` rolling quota (matches **Per-Agent** mode and the popover).
+- **Bottom row** = `7d` weekly quota (matches **Per-Agent** mode and the popover).
+- **Columns (left to right)** = active accounts only (inactive/signed-out agents are omitted; when you sign into Claude Code, its column appears automatically).
 
 ### 2. Per-Agent — Expanded Taskbar View
 Displays dedicated labeled columns for each **active** agent side-by-side in the menu bar:

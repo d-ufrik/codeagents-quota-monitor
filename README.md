@@ -66,7 +66,7 @@ The installer downloads the latest Universal `.zip` from GitHub Releases, verifi
 
 | State | Trigger | Menu Bar Behavior |
 | :--- | :--- | :--- |
-| **Single Icon** | Default compact mode (> 25% healthy) | One battery-sized monochrome icon showing one row per active agent split into **Left (`5h`)** and **Right (`7d`)** remaining bars. |
+| **Single Icon** | Default compact mode (> 25% healthy) | One battery-sized monochrome icon showing one column per active agent split into **Top (`5h`)** and **Bottom (`7d`)** remaining bars (matching Per-Agent mode & the popover). |
 | **Per-Agent** | Expanded taskbar mode (> 25% healthy) | Dedicated labeled columns (`A`, `C`, `L`) side-by-side for active accounts only, with `5h` (top) and `7d` (bottom) bars. |
 | **Warning** | Any active bucket 11%–25% remaining | In both modes, **only** the affected agent and timeframe bar highlights in amber with an indicator dot; healthy agents remain monochrome. |
 | **Critical (1%–10%)** | Unacknowledged active bucket 1%–10% remaining | Transforms into a dismissible vivid red capsule showing the exact agent, timeframe, and percentage (e.g., `⚠ AGY 5h 8%`). |

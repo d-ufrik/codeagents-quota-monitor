@@ -377,7 +377,7 @@ public enum MenuBarDisplayStyle: String, CaseIterable, Codable, Sendable, Identi
     public var descriptionText: String {
         switch self {
         case .singleIcon:
-            return "One compact icon (left = 5h, right = 7d; one row per active agent)."
+            return "One compact icon (top = 5h, bottom = 7d; one column per active agent)."
         case .allAgents:
             return "Dedicated labeled 5h & 7d bars side-by-side for each active agent."
         }

@@ -2,6 +2,11 @@
 
 All notable changes to `codeagents-quota-monitor` will be documented in this file.
 
+## [0.5.5] - 2026-12-31
+
+### Fixed
+- **Consistent `Single Icon` Axis Orientation**: Flipped `Single Icon` mode from `Left=5h / Right=7d` (rows = agents) to **`Top=5h / Bottom=7d` (columns = active agents)** so it matches **Per-Agent** mode and the popover card layout 1-to-1.
+
 ## [0.5.4] - 2026-12-31
 
 ### Fixed

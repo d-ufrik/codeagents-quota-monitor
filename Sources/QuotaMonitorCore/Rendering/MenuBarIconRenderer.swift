@@ -229,7 +229,7 @@ public enum MenuBarIconRenderer {
         return image
     }
 
-    // MARK: - Mode 1: Single Unified Matrix Icon (Left = 5h, Right = 7d, 1 row per active agent)
+    // MARK: - Mode 1: Single Unified Matrix Icon (Columns = active agents, Top = 5h, Bottom = 7d)
 
     private static func renderSingleUnifiedIcon(
         stats: [AgentMenuBarStat],
@@ -257,27 +257,21 @@ public enum MenuBarIconRenderer {
             ctx.addPath(framePath)
             ctx.strokePath()
 
-            let midX = frameRect.midX
-            ctx.setStrokeColor(colors.base.withAlphaComponent(0.32).cgColor)
-            ctx.setLineWidth(0.75)
-            ctx.move(to: CGPoint(x: midX, y: frameRect.minY + 2.2))
-            ctx.addLine(to: CGPoint(x: midX, y: frameRect.maxY - 2.2))
-            ctx.strokePath()
+            let displayCols = Array(stats.prefix(3))
+            let colCount = max(1, displayCols.count)
+            let innerPaddingX: CGFloat = 2.2
+            let colGap: CGFloat = colCount == 3 ? 2.0 : 2.6
+            let availableW = frameRect.width - innerPaddingX * 2.0 - colGap * CGFloat(colCount - 1)
+            let cellW = availableW / CGFloat(colCount)
 
-            let displayRows = Array(stats.prefix(3))
-            let rowCount = max(1, displayRows.count)
-            let innerPaddingY: CGFloat = 2.5
-            let gapY: CGFloat = rowCount == 3 ? 1.5 : 2.2
-            let availableH = frameRect.height - innerPaddingY * 2.0 - gapY * CGFloat(rowCount - 1)
-            let barH = min(4.2, max(2.4, availableH / CGFloat(rowCount)))
-
-            let colPaddingX: CGFloat = 2.2
-            let halfInnerW = (frameRect.width / 2.0) - colPaddingX - 1.2
-            let leftColX = frameRect.minX + colPaddingX
-            let rightColX = midX + 1.2
+            let innerPaddingY: CGFloat = 2.8
+            let rowGap: CGFloat = 2.2
+            let barH = (frameRect.height - innerPaddingY * 2.0 - rowGap) / 2.0
+            let bottomY = frameRect.minY + innerPaddingY
+            let topY = bottomY + barH + rowGap
 
             func drawCell(x: CGFloat, y: CGFloat, fraction: Double?, severity: QuotaSeverity, depleted: Bool) {
-                let trackRect = CGRect(x: x, y: y, width: halfInnerW, height: barH)
+                let trackRect = CGRect(x: x, y: y, width: cellW, height: barH)
                 let radius = barH / 2.0
                 let trackPath = CGPath(roundedRect: trackRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
@@ -288,7 +282,7 @@ public enum MenuBarIconRenderer {
                 }
 
                 if depleted {
-                    // Empty red-outlined pill so user clearly sees 0% while other rows stay live
+                    // Empty red-outlined pill so user clearly sees 0% while other columns stay live
                     ctx.setFillColor(colors.red.withAlphaComponent(0.18).cgColor)
                     ctx.addPath(trackPath)
                     ctx.fillPath()
@@ -305,7 +299,7 @@ public enum MenuBarIconRenderer {
 
                 if let fraction {
                     let clamped = max(0.12, min(1.0, fraction))
-                    let fillW = max(barH, halfInnerW * CGFloat(clamped))
+                    let fillW = max(barH, cellW * CGFloat(clamped))
                     let fillRect = CGRect(x: x, y: y, width: fillW, height: barH)
                     let fillPath = CGPath(roundedRect: fillRect, cornerWidth: radius, cornerHeight: radius, transform: nil)
                     ctx.setFillColor(cellColor.cgColor)
@@ -314,18 +308,29 @@ public enum MenuBarIconRenderer {
                 }
             }
 
-            for (idx, stat) in displayRows.enumerated() {
-                let topY = frameRect.maxY - innerPaddingY - barH - CGFloat(idx) * (barH + gapY)
+            for (idx, stat) in displayCols.enumerated() {
+                let colX = frameRect.minX + innerPaddingX + CGFloat(idx) * (cellW + colGap)
+                if idx > 0 {
+                    let sepX = colX - colGap / 2.0
+                    ctx.setStrokeColor(colors.base.withAlphaComponent(0.32).cgColor)
+                    ctx.setLineWidth(0.75)
+                    ctx.move(to: CGPoint(x: sepX, y: frameRect.minY + 2.2))
+                    ctx.addLine(to: CGPoint(x: sepX, y: frameRect.maxY - 2.2))
+                    ctx.strokePath()
+                }
+
+                // TOP row = 5h / Daily (matches popover & Per-Agent mode)
                 drawCell(
-                    x: leftColX,
+                    x: colX,
                     y: topY,
                     fraction: stat.shortTermFraction,
                     severity: stat.shortTermSeverity,
                     depleted: stat.shortTermDepleted
                 )
+                // BOTTOM row = 7d / Weekly (matches popover & Per-Agent mode)
                 drawCell(
-                    x: rightColX,
-                    y: topY,
+                    x: colX,
+                    y: bottomY,
                     fraction: stat.weeklyFraction,
                     severity: stat.weeklySeverity,
                     depleted: stat.weeklyDepleted

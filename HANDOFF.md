@@ -1,7 +1,7 @@
 # Project Handoff — `codeagents-quota-monitor`
 
 > **Last Updated:** 2026-12-24  
-> **Current Version:** `v0.5.4`  
+> **Current Version:** `v0.5.5`  
 > **Repository:** `https://github.com/d-ufrik/codeagents-quota-monitor` (MIT License, Open Source)  
 > **Platform:** macOS 14.0+ (Sonoma+), Swift 6, SwiftUI + AppKit (`NSStatusItem` + `NSPopover`, `LSUIElement = true`)
 
@@ -11,9 +11,9 @@ This document is the single source of truth for any developer or AI agent taking
 
 ## 1. Current State Snapshot
 
-- **Latest release tag & `main`:** `v0.5.4`
-- **Local installation:** `/Applications/codeagents-quota-monitor.app` (`v0.5.4`, Universal `arm64` + `x86_64`)
-- **Manual-install fallback copy:** `~/Downloads/codeagents-quota-monitor.app` (`v0.5.4`)
+- **Latest release tag & `main`:** `v0.5.5`
+- **Local installation:** `/Applications/codeagents-quota-monitor.app` (`v0.5.5`, Universal `arm64` + `x86_64`)
+- **Manual-install fallback copy:** `~/Downloads/codeagents-quota-monitor.app` (`v0.5.5`)
 - **Automated tests:** `32` tests across `7` Swift Testing suites (`swift test` — all passing)
 - **Build & Release Pipeline (100% Local — NO GitHub Actions):**
   - **All** testing, Universal `.app` compilation, `.dmg`/`.zip` packaging, `SHA256SUMS.txt` generation, announcement poster rendering, `~/Downloads/` staging, and GitHub Release publishing are executed **locally** via `./scripts/release.sh --version <X.Y.Z> --publish`.
@@ -40,6 +40,7 @@ This document is the single source of truth for any developer or AI agent taking
 | **`v0.5.2`** | 2026-12-29 | Redesigned `SettingsInlineView` into 4 clean grouped cards with **Agent Skill & Local API** at the top and all toggles, segmented pickers, and port controls strictly right-aligned. |
 | **`v0.5.3`** | 2026-12-29 | Added atomic `quotas.json` mirror inside `~/.agents/skills/agent-quotas/` and automatic fallback in `scripts/get-quota.sh` so sandboxed agents (like Codex CLI) always get live quota JSON even when `127.0.0.1` TCP loopback is blocked. |
 | **`v0.5.4`** | 2026-12-31 | Fixed ~100% idle CPU spin in `NSStatusItem._updateReplicants` by pre-rasterizing menu bar icons to a cached 2x Retina `NSBitmapImageRep` and deduplicating `button.image`, `button.toolTip`, and `effectiveAppearance` updates. |
+| **`v0.5.5`** | 2026-12-31 | Flipped `Single Icon` mode to `Top=5h / Bottom=7d` (one column per active agent) so it matches `Per-Agent` mode and the popover card layout 1-to-1. |
 
 ---
 
@@ -164,7 +165,7 @@ swift build --disable-sandbox && \
 CLANG_MODULE_CACHE_PATH=/tmp/clang-module-cache \
 SWIFT_DRIVER_CACHE_PATH=/tmp/swift-cache \
 SWIFT_BUILD_FLAGS=--disable-sandbox \
-./scripts/release.sh --version 0.5.4 --publish
+./scripts/release.sh --version 0.5.5 --publish
 ```
 
 ### Stage Fallback in `~/Downloads/` & Deploy Locally
